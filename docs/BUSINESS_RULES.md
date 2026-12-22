@@ -3,7 +3,7 @@
 ## Baseline
 
 Based on project requirement decisions Q001-Q060
-and final decisions D01-D06.
+and final decisions D01-D08.
 
 Confirmed for project development.
 Company production approval is pending.
@@ -29,9 +29,14 @@ Do not invent or silently change business rules.
 - Rejected resend requests must preserve existing tokens.
 
 ### Password
-- Minimum password length: 15 characters.
+- D07 requires 15–128 Unicode code points, inclusive.
 - No mandatory character composition rules.
-- Reject common and unsafe passwords.
+- Preserve Unicode, case and all spaces, including leading and trailing spaces.
+  Never trim or truncate a password.
+- Check length first, then reject exact whole-password matches in a local
+  blocklist of common and unsafe passwords.
+- Reject password validation when the checker is unavailable or the
+  blocklist is missing, unreadable or empty.
 - Never store plaintext passwords.
 - Password changes require the current password.
 - Employees can request password reset by email.
@@ -40,6 +45,20 @@ Do not invent or silently change business rules.
 - New reset tokens revoke previous unused reset tokens.
 - Reset request cooldown: 60 seconds.
 - Maximum 5 reset requests per account per rolling 24 hours.
+
+#### D08 — Local password blocklist
+
+Development V1 uses SecLists `100k-most-used-passwords-NCSC.txt` stored
+outside the repository. Local inspection found 99,840 lines, 99,839 unique
+nonempty entries and 331 entries eligible under D07. The dataset source
+revision is unverified.
+
+Set `bookedmr.security.password.blocklist` or the environment variable
+`BOOKEDMR_SECURITY_PASSWORD_BLOCKLIST` to the filesystem path of an approved
+local file readable by the backend. Use UTF-8 without a byte order mark and
+one complete password per line. Empty lines are ignored. The backend loads
+the file once at startup. Restart after replacing the file or correcting
+configuration or permissions.
 
 ### Login Protection
 - Lock accounts after 5 consecutive failed login attempts.
@@ -207,7 +226,7 @@ Booking statuses:
 
 - Company email domain and production approval.
 - Invitation and password reset email delivery configuration.
-- Password maximum length and unsafe password list.
+- Stronger password blocklist coverage and production dataset approval.
 - Password reset eligibility for locked accounts.
 - Effect of login lock on existing sessions.
 - Account activation cancellation rules.

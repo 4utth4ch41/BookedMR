@@ -32,11 +32,28 @@ class PasswordValidatorTests {
 
     @Test
     void rejectsUnsafeCandidateWithoutTrimmingOrTruncating() {
-        String blocked = " " + "界".repeat(1024) + " ";
+        String blocked = " " + "界".repeat(125) + " ";
         PasswordValidator controlled = new PasswordValidator(Optional.of(blocked::equals));
         var error = assertThrows(IllegalArgumentException.class, () -> controlled.validate(blocked));
         assertFalse(error.getMessage().contains(blocked));
         controlled.validate(blocked + "x");
+    }
+
+    @Test
+    void acceptsMaximumLengthIncludingSupplementaryCharacters() {
+        validator.validate("a".repeat(128));
+        validator.validate("🌙".repeat(128));
+    }
+
+    @Test
+    void rejectsInvalidLengthsBeforeCheckingBlocklist() {
+        PasswordValidator controlled = new PasswordValidator(Optional.of(candidate -> {
+            throw new AssertionError("Unexpected blocklist lookup");
+        }));
+        for (String character : new String[]{"a", "🌙"}) {
+            assertThrows(IllegalArgumentException.class, () -> controlled.validate(character.repeat(14)));
+            assertThrows(IllegalArgumentException.class, () -> controlled.validate(character.repeat(129)));
+        }
     }
 
     @Test

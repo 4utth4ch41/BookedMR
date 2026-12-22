@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 public class PasswordValidator {
 
     private static final int MIN_CODE_POINTS = 15;
+    private static final int MAX_CODE_POINTS = 128;
 
     private final Optional<UnsafePasswordChecker> checker;
 
@@ -16,11 +17,11 @@ public class PasswordValidator {
     }
 
     public void validate(String password) {
-        if (password == null || password.codePointCount(0, password.length()) < MIN_CODE_POINTS) {
-            throw new IllegalArgumentException("Password must contain at least 15 characters");
+        int length = password == null ? 0 : password.codePointCount(0, password.length());
+        if (length < MIN_CODE_POINTS || length > MAX_CODE_POINTS) {
+            throw new IllegalArgumentException("Password must contain 15 to 128 Unicode code points");
         }
 
-        // The production checker is pending. Never silently bypass this check.
         UnsafePasswordChecker requiredChecker = checker.orElseThrow(
                 () -> new IllegalStateException("Unsafe password checker is unavailable"));
         if (requiredChecker.isUnsafe(password)) {

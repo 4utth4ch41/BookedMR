@@ -4,28 +4,14 @@ Last updated: 2026-12-22
 
 ## Current Focus
 
-Phase: Backend Development
-Module: M01 Authentication
-Next task: AUTH-04 Repository Layer
-
-## Git Checkpoint
-
-Branch: main
-Verified checkpoint: 434b7ca
-Commit: feat(auth): implement authentication entities and unit tests
-
-Local and remote were synchronized at this checkpoint.
+Backend development is focused on M01 Authentication. The next task is
+AUTH-06 First Admin Bootstrap after the AUTH-05 commit and merge.
 
 ## Project Baseline
 
-- Requirement gathering: 60/60 decisions collected.
-- Final decisions: D01-D06 confirmed.
-- Company production approval: pending.
-- Angular and Spring Boot initialized.
-- PostgreSQL connection verified.
-- Flyway migrations V1-V7 applied.
-- 18 business tables created.
-- Health endpoint available at GET /api/health.
+- Requirement gathering is complete with 60/60 decisions collected.
+- D01–D08 are confirmed for development. Company production approval is pending.
+- Angular and Spring Boot are initialized.
 
 ## Authentication Roadmap
 
@@ -34,8 +20,8 @@ Local and remote were synchronized at this checkpoint.
 | AUTH-01 | Environment & Dependencies | PASS |
 | AUTH-02 | Package Structure | PASS |
 | AUTH-03 | Entity & Enum Mapping | PASS |
-| AUTH-04 | Repository Layer | NEXT |
-| AUTH-05 | Security Foundation | PENDING |
+| AUTH-04 | Repository Layer | PASS (`4c9f230`) |
+| AUTH-05 | Security Foundation | PASS for implementation and verification, final commit and merge pending |
 | AUTH-06 | First Admin Bootstrap | PENDING |
 | AUTH-07 | Account Invitation & Activation | PENDING |
 | AUTH-08 | Login & Account Lock | PENDING |
@@ -66,54 +52,35 @@ Local and remote were synchronized at this checkpoint.
 - AuditModule
 - AuditOutcome
 
-## Test Baseline
+## AUTH-05 Security Foundation
 
-Developer-reported regression results:
+The backend uses Argon2id for password hashing and a secure random token
+generator with SHA-256 hashing. HTTP Basic is temporary. CSRF protection
+remains enabled. Security failures return minimal JSON for HTTP 401 and 403.
+See [M01 password rules](BUSINESS_RULES.md#password) for D07 and D08.
 
-| Test Class | Tests |
-|------------|------:|
-| BackendApplicationTests | 1 |
-| UserLoginSecurityTests | 10 |
-| AccountActivationTokenTests | 16 |
-| PasswordResetTokenTests | 16 |
-| AuthSessionTests | 15 |
-| RefreshTokenTests | 20 |
-| AuditLogTests | 15 |
-| Total | 93 |
+### Developer-reported verification
 
-Reported result: 93 passed.
-
-Run tests to verify the current baseline before
-claiming a new test result.
-
-## Next Task: AUTH-04
-
-Create the following repositories:
-
-- UserRepository
-- UserLoginSecurityRepository
-- AccountActivationTokenRepository
-- PasswordResetTokenRepository
-- AuthSessionRepository
-- RefreshTokenRepository
-- AuditLogRepository
-
-Implementation must follow a separately approved
-task specification.
+- Full regression with Flyway enabled passed all 124 tests with 0 failures,
+  0 errors and 0 skipped.
+- The real blocklist smoke test passed separately (1 test).
+- PostgreSQL 16.16 had 19 tables. Flyway validated all 7 migrations and
+  confirmed schema V7 was current. Hibernate validation and application
+  context startup passed.
+- Runtime HTTP checks passed. `GET /api/health` returned 200. Regular and
+  AJAX unauthorized requests both returned 401 with the expected JSON.
+  Only the regular response included the Basic challenge.
+- A database backup was created and its archive listing validated.
+  An actual restore has not been tested.
 
 ## Known Limitations
 
-- Authentication services are not implemented.
-- JWT issuance and validation are not implemented.
-- Argon2 runtime behavior is not verified.
-- Repository persistence tests are pending.
-- Database constraint and concurrency testing is incomplete.
-- Audit JSONB persistence is not verified.
-- Audit metadata protection is shallow.
-- Audit append-only enforcement is incomplete.
-- Health endpoint automated tests are pending.
-- Database backup and restore verification is incomplete.
-- Isolated integration test database is not configured.
+- Authentication services and JWT issuance and validation remain pending.
+- Tests for repository persistence, database writes, constraints and concurrency
+  require an approved isolated test database, which is not yet configured.
+- Audit JSONB persistence is unverified. Metadata protection is shallow
+  and append-only enforcement is incomplete.
+- Mockito dynamic-agent maintenance is pending.
 - Production security and deployment are not ready.
 
 ## Status Update Rules
