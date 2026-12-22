@@ -4,8 +4,14 @@ Last updated: 2026-12-22
 
 ## Current Focus
 
-Backend development is focused on M01 Authentication. The next task is
-AUTH-06 First Admin Bootstrap after the AUTH-05 commit and merge.
+M01 Authentication progress is 5/16 tasks complete (31.25%).
+The next task is AUTH-06 First Admin Bootstrap.
+
+## Git Checkpoint
+
+AUTH-05 was committed and merged into `main`. At the verified implementation
+checkpoint `8c8307e`, `main` and `feature/auth-security` matched (0/0).
+Local `main` was 4 commits ahead of `origin/main`.
 
 ## Project Baseline
 
@@ -21,8 +27,8 @@ AUTH-06 First Admin Bootstrap after the AUTH-05 commit and merge.
 | AUTH-02 | Package Structure | PASS |
 | AUTH-03 | Entity & Enum Mapping | PASS |
 | AUTH-04 | Repository Layer | PASS (`4c9f230`) |
-| AUTH-05 | Security Foundation | PASS for implementation and verification, final commit and merge pending |
-| AUTH-06 | First Admin Bootstrap | PENDING |
+| AUTH-05 | Security Foundation | PASS (`8c8307e`) |
+| AUTH-06 | First Admin Bootstrap | NEXT |
 | AUTH-07 | Account Invitation & Activation | PENDING |
 | AUTH-08 | Login & Account Lock | PENDING |
 | AUTH-09 | JWT Access Token | PENDING |
