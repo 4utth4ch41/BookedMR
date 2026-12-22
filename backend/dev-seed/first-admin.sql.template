@@ -1,0 +1,38 @@
+-- D24 development fixture. Excluded from application resources.
+DO $seed$
+DECLARE
+    seed_email constant text := %s;
+    given_name constant text := %s;
+    family_name constant text := %s;
+    encoded constant text := %s;
+    new_id bigint;
+BEGIN
+    IF current_database() <> 'bookedmr_test_db'
+       OR current_user <> 'bookedmr_test_app' OR session_user <> 'bookedmr_test_app'
+       OR inet_server_addr() IS DISTINCT FROM inet '127.0.0.1'
+       OR inet_server_port() IS DISTINCT FROM 5432 THEN
+        RAISE EXCEPTION 'Development seed target denied';
+    END IF;
+
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE public.users IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT FROM public.users WHERE role = 'ADMIN') THEN
+        RAISE EXCEPTION 'Admin already exists' USING ERRCODE = 'P0601';
+    END IF;
+    IF EXISTS (SELECT FROM public.users WHERE lower(email) = lower(seed_email)) THEN
+        RAISE EXCEPTION 'Email unavailable' USING ERRCODE = 'P0602';
+    END IF;
+
+    INSERT INTO public.users (email, first_name, last_name, password_hash, role, status,
+            activated_at, password_changed_at, status_changed_at, created_by, status_changed_by)
+    VALUES (seed_email, given_name, family_name, encoded, 'ADMIN', 'ACTIVE',
+            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, NULL)
+    RETURNING id INTO new_id;
+
+    INSERT INTO public.user_login_security (user_id, failed_attempts, locked_at)
+    VALUES (new_id, 0, NULL);
+
+    INSERT INTO public.audit_logs (module, event_type, entity_type, entity_id, outcome, actor_user_id, metadata)
+    VALUES ('M01', 'FIRST_ADMIN_SEEDED', 'USER', new_id::text, 'SUCCESS', NULL, NULL);
+END
+$seed$;

@@ -115,7 +115,11 @@ booking sources for the same rooms.
 
 Development database: bookedmr_db
 
-Flyway baseline: V1 through V7.
+Shared Flyway baseline: V1 through V7.
+
+Development stays at V7. The isolated `bookedmr_test_db` also has private
+V8, which must remain available to its guarded Flyway runner. The next
+shared migration is V9. See [D24](BUSINESS_RULES.md#first-admin-seeding).
 
 Business tables: 18.
 

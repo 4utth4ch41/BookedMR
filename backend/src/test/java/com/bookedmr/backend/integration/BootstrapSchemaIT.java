@@ -1,0 +1,121 @@
+package com.bookedmr.backend.integration;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import javax.sql.DataSource;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+
+class BootstrapSchemaIT {
+    @Test
+    void migrateAndVerifyIsolatedSchema() throws Exception {
+        // Closed context: no Boot initializers, component scanning or alternate connection beans.
+        try (var context = new GenericApplicationContext()) {
+            var env = context.getEnvironment();
+            if (env.getActiveProfiles().length == 0) {
+                env.setActiveProfiles("integration");
+            }
+            var db = IntegrationDatabase.load(env);
+            context.registerBean(IntegrationDatabase.class, () -> db);
+            context.refresh();
+            assertSame(db, context.getBean(DataSource.class));
+            try (var connection = db.getConnection()) {
+                assertTrue(connection.isValid(5));
+            }
+
+            var seed = new SeedChecks();
+            var jdbc = new JdbcTemplate(db);
+            boolean applied = jdbc.queryForObject(
+                    "select exists(select from public.flyway_schema_history where version='8')", Boolean.class);
+            if (!applied) {
+                verifySchema(jdbc, false);
+                seed.beforeMigration(db);
+            }
+            Flyway flyway = Flyway.configure().dataSource(db).defaultSchema("public")
+                    .locations("classpath:db/migration", "filesystem:dev-seed").target("8")
+                    .baselineOnMigrate(false).validateOnMigrate(true).cleanDisabled(true).load();
+            assertSame(db, flyway.getConfiguration().getDataSource());
+            try {
+                assertEquals(applied ? 0 : 1, flyway.migrate().migrationsExecuted);
+                flyway.validate();
+                assertEquals(0, flyway.migrate().migrationsExecuted);
+            } catch (RuntimeException failure) {
+                fail("Guarded seed migration failed. No automatic repair attempted.");
+            }
+
+            verifySchema(jdbc, true);
+            seed.verify(jdbc);
+            seed.rejectActiveAdmin(db);
+            validateMappings(db);
+        }
+    }
+
+    private static void validateMappings(DataSource db) {
+        var factory = new LocalContainerEntityManagerFactoryBean();
+        factory.setDataSource(db);
+        factory.setPackagesToScan("com.bookedmr.backend");
+        factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate"));
+        factory.afterPropertiesSet();
+        try {
+            assertEquals(7, factory.getObject().getMetamodel().getEntities().size());
+        } finally {
+            factory.destroy();
+        }
+    }
+
+    private static void verifySchema(JdbcTemplate jdbc, boolean seeded) throws Exception {
+        int version = seeded ? 8 : 7;
+        assertEquals(java.util.stream.IntStream.rangeClosed(1, version).mapToObj(String::valueOf).toList(), jdbc.queryForList(
+                "select version from public.flyway_schema_history where success order by installed_rank", String.class));
+        assertEquals(version, jdbc.queryForObject("select count(*) from public.flyway_schema_history", Integer.class));
+        assertEquals(19, jdbc.queryForObject("select count(*) from pg_tables where schemaname='public'", Integer.class));
+        assertTrue(jdbc.queryForObject("select exists(select from pg_extension where extname='btree_gist')", Boolean.class));
+
+        StringBuilder ddl = new StringBuilder();
+        try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
+            for (Path file : files.filter(p -> p.getFileName().toString().matches("V[1-7]__.*sql")).toList()) {
+                ddl.append(Files.readString(file)).append('\n');
+            }
+        }
+        var tables = names(ddl, "CREATE TABLE");
+        assertEquals(18, tables.size());
+        for (String table : tables) {
+            boolean seededTable = Set.of("users", "user_login_security", "audit_logs").contains(table);
+            int expected = table.equals("booking_quota_policies") || (seeded && seededTable) ? 1 : 0;
+            assertEquals(expected, jdbc.queryForObject("select count(*) from public." + table, Integer.class), table);
+        }
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from public.booking_quota_policies
+                where daily_limit_minutes=120 and effective_from=date '2000-01-01' and created_by is null
+                """, Integer.class));
+        var constraints = names(ddl, "(?:ADD )?CONSTRAINT");
+        var indexes = names(ddl, "CREATE (?:UNIQUE )?INDEX");
+        assertEquals(63, constraints.size());
+        assertEquals(25, indexes.size());
+        assertTrue(jdbc.queryForList("""
+                select conname from pg_constraint where connamespace='public'::regnamespace and convalidated
+                """, String.class).containsAll(constraints));
+        assertTrue(jdbc.queryForList("""
+                select c.relname from pg_index i join pg_class c on c.oid=i.indexrelid
+                where c.relnamespace='public'::regnamespace and i.indisvalid
+                """, String.class).containsAll(indexes));
+    }
+
+    private static Set<String> names(CharSequence ddl, String prefix) {
+        return Pattern.compile("(?m)^ *" + prefix + " ([a-z0-9_]+)").matcher(ddl)
+                .results().map(match -> match.group(1)).collect(Collectors.toSet());
+    }
+}

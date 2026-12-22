@@ -55,3 +55,6 @@ application-local.yaml
 
 # Logs
 *.log
+
+# Private D24 development seed (contains the operator-generated password hash)
+/dev-seed/V8__seed_first_admin.sql

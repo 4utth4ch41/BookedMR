@@ -3,7 +3,7 @@
 ## Baseline
 
 Based on project requirement decisions Q001-Q060
-and final decisions D01-D08.
+and final decisions D01-D24.
 
 Confirmed for project development.
 Company production approval is pending.
@@ -81,11 +81,174 @@ configuration or permissions.
 - Suspension and deactivation revoke all sessions.
 - Reactivated accounts must log in again.
 
-### Admin Bootstrap
+### First Admin seeding
+
+#### D24 — Flyway seed for development and testing
+
+- Option A replaces the bootstrap CLI. Reserve the explicitly selected V8
+  migration for the isolated test database. Keep it outside the application
+  artifact and default Flyway locations.
+  There is no bootstrap CLI, public endpoint or automatic production seed.
+- Only the approved development/test identity and a verified Argon2id hash
+  may be hardcoded in this migration. Treat the hash as sensitive. Never
+  store the plaintext password. Production provisioning requires separate
+  approval. Never apply test V8 to development or production.
+- Apply D05, D07, D08, D13 and D18 during offline preparation. Confirm the
+  hidden password exactly, check the real blocklist and verify the encoded
+  value with the existing encoder before writing V8.
+- Serialize user writes before checking for an Admin in any status or a
+  case-insensitive email conflict. Reject either conflict. Never change or
+  promote an existing user.
+- Insert one ACTIVE ADMIN without activation, with D11 timestamps and null
+  creator and status actor. Create the unlocked login record with zero failed
+  attempts and the M01 success audit in the same PostgreSQL transaction.
+- Record `FIRST_ADMIN_SEEDED` for `USER` with the generated ID, null actor,
+  `SUCCESS` outcome and no sensitive metadata. Roll back all three inserts
+  on failure. Use sanitized diagnostics. Test Flyway history prevents
+  reseeding on restart.
+
+##### Approved development exception
+
+Only for `bookedmr_db` as `bookedmr_app` on the approved local server,
+use a one-time transaction outside Flyway with the same approved identity
+and verified hash. First verify the database and role, V1–V7 checksums,
+absence of any Admin and no matching email in a read-only session. Require
+a validated private backup before writing. Recheck eligibility under a
+user table lock and verify the three linked records before committing.
+Normal startup never provisions an account.
+
+Keep development at V7 and test at V8. Reserve V9 for the next shared
+migration. Do not create another V8, edit migration history or relax the
+test guard. Test validation must continue to resolve the original private V8.
+
+#### Historical bootstrap rules and scope of supersession
+
+D24 supersedes D09 and D23, the interactive bootstrap and retry flow in
+D12/D20, the CLI advisory lock protocol in D14/D15 and the separate CLI
+failure audits in D17. D21 operator controls apply to seed preparation
+and execution. The former blanket credential prohibition below has only
+the D24 development/test exception. All compatible requirements remain,
+including eligibility, input validation, atomicity, isolation and recovery.
+The historical provisioning note in D22 is resolved by PREP-04.
+
 - First Admin creation requires a controlled process.
 - Emergency recovery requires a controlled process.
 - No public emergency unlock endpoint.
 - No hardcoded credentials in SQL or source control.
+
+#### D09 — Dedicated CLI (superseded)
+
+An operator must explicitly invoke the dedicated bootstrap CLI. There is
+no public bootstrap API. Normal startup never creates an Admin. Do not
+provide a default Admin or hardcoded credentials.
+
+#### D10 — No existing Admin
+
+Bootstrap is allowed only if no user has the `ADMIN` role, regardless of
+account status. Existing employees do not prevent bootstrap. Emergency
+recovery uses a separate mechanism.
+
+#### D11 — Initial status
+
+- Create the first Admin with role `ADMIN` and status `ACTIVE` immediately.
+  Only the first Admin skips the activation email.
+- Set the required activation, password change and status change timestamps.
+- Initialize failed login attempts to zero. Set `created_by` and
+  `status_changed_by` to `null`.
+
+#### D12 — Secure interactive input
+
+- Fail closed if an interactive console is unavailable. Hide the password
+  and confirmation as the operator types them. Require an exact match.
+- Never accept passwords through arguments, environment variables or files.
+  Never log plaintext passwords or secrets.
+- Apply D07 and D08 using `PasswordValidator` and the Argon2id encoder.
+  Clear mutable password buffers in a `finally` block.
+- Require explicit final confirmation. The default is No.
+
+#### D13 — Configurable email domain allowlist
+
+- EMAIL-01 — Require a valid email format.
+- EMAIL-02 — Limit the email address to 254 characters.
+- EMAIL-03 — Require the domain to be on the configured allowlist.
+- EMAIL-04 — Compare domains case-insensitively.
+- EMAIL-05 — Match domains exactly. Subdomains require explicit entries.
+- EMAIL-06 — Enforce case-insensitive uniqueness of the full email address.
+- EMAIL-07 — Support multiple configured domains.
+- EMAIL-08 — Block account creation if configuration is missing or invalid.
+- EMAIL-09 — Apply the same policy to Admins and employees.
+- EMAIL-10 — Never hardcode company domains.
+
+Production domains require company approval.
+
+#### D14 — PostgreSQL transaction advisory lock
+
+- CON-01 — Use a PostgreSQL transaction-level advisory lock.
+- CON-02 — Use the same lock key across all bootstrap processes.
+- CON-03 — Acquire the lock before the final Admin eligibility check.
+- CON-04 — Recheck whether any `ADMIN` exists after acquiring the lock.
+- CON-05 — Create the user, login security record and success audit atomically.
+- CON-06 — Roll back all account creation changes on failure.
+- CON-07 — Release the lock on commit or rollback.
+- CON-08 — Stop without creating an account if lock acquisition times out.
+- CON-09 — Never hold the lock while waiting for console input.
+- CON-10 — Test concurrency on an isolated real PostgreSQL database.
+
+Advisory locks require cooperating writers.
+
+#### D15 — Lock timeout and isolation
+
+Use `READ COMMITTED` isolation. Wait at most 5 seconds for the lock and
+abort without creating an account on timeout.
+
+#### D16 — Atomic transaction
+
+Write the user, login security record and success audit in one transaction.
+Any failure rolls back all account creation changes.
+
+#### D17 — Audit policy
+
+- Use module `M01` and set `actor_user_id` to `null`.
+- Record `SUCCESS` in the account creation transaction.
+- When the database is available, record `FAILURE` or `DENIED` in a separate
+  transaction. Audit errors must never mask the original failure.
+- Exclude passwords, hashes, tokens and sensitive metadata. Report a
+  sanitized error if the database is unavailable.
+
+#### D18 — Profile validation
+
+- Trim surrounding whitespace from both names and the email address.
+  Require first and last names of 1–100 Unicode code points each.
+- Normalize the email address to lowercase and apply D13.
+- Preserve the exact password for D07 and D08 validation and encoding.
+  Never trim, normalize or truncate it.
+
+#### D19 — Duplicate employee email
+
+Reject duplicate email addresses. Bootstrap must never promote, overwrite
+or otherwise modify an existing user.
+
+#### D20 — Input failure handling
+
+Invalid input, password mismatch or cancellation ends the process. Sanitize
+errors and clear password buffers. The operator may explicitly rerun the CLI.
+
+#### D21 — Authorization
+
+Restrict bootstrap to authorized operators through OS access controls and
+protected server and database configuration. Never provide a bootstrap
+master password or backdoor.
+
+#### D22 — Isolated PostgreSQL test database
+
+The approved isolated test database name is `bookedmr_test_db`.
+Provisioning and verification are pending. Never run write or concurrency
+tests on `bookedmr_db`.
+
+#### D23 — Execution mode (superseded)
+
+Explicitly select a dedicated non-web bootstrap profile. The process must
+exit automatically when complete and use distinct exit codes for outcomes.
 
 ## M02 — User & Role Management
 
@@ -224,7 +387,7 @@ Booking statuses:
 
 ## Pending Clarifications
 
-- Company email domain and production approval.
+- Company email domains and production approval.
 - Invitation and password reset email delivery configuration.
 - Stronger password blocklist coverage and production dataset approval.
 - Password reset eligibility for locked accounts.
