@@ -24,7 +24,7 @@ describe('AuthLayout', () => {
 
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(element.querySelector('header')?.textContent)
+    expect(element.querySelector('aside')?.textContent)
       .toContain('BookedMR');
   });
 

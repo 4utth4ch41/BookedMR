@@ -1,12 +1,175 @@
-<section class="rounded-panel border border-border
-                bg-surface p-6 shadow-panel sm:p-8">
+<section class="w-full">
+  <!-- Heading -->
+  <div class="mb-8">
+    <h1 class="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">เข้าสู่ระบบ</h1>
 
-  <h1 class="text-2xl font-bold text-text-primary">
-    เข้าสู่ระบบ
-  </h1>
+    <p class="mt-3 text-base text-text-secondary">ยินดีต้อนรับสู่ BookedMR</p>
 
-  <p class="mt-2 text-sm text-text-secondary">
-    หน้าจอนี้อยู่ระหว่างการพัฒนา
-  </p>
+    <p class="mt-1 text-sm text-text-secondary">กรุณาเข้าสู่ระบบด้วยบัญชีขององค์กร</p>
+  </div>
 
+  <!-- Authentication Error -->
+  @if (errorMessage()) {
+    <div
+      role="alert"
+      class="mb-6 flex items-start gap-3
+             rounded-control border border-danger/20
+             bg-danger-light p-4 text-danger">
+
+      <svg lucideCircleAlert
+           aria-hidden="true"
+           class="mt-0.5 h-5 w-5 shrink-0">
+      </svg>
+
+      <p class="text-sm leading-relaxed">
+        {{ errorMessage() }}
+      </p>
+
+    </div>
+  }
+
+  <!-- Login Form -->
+  <form
+    [formGroup]="loginForm"
+    (ngSubmit)="onSubmit()"
+    [attr.aria-busy]="isLoading()"
+    novalidate
+    class="space-y-6">
+    <!-- Email Field -->
+    <div>
+      <label for="email" class="mb-2 block text-sm font-semibold text-text-primary">
+        อีเมลองค์กร
+      </label>
+
+      <div class="relative">
+        <svg
+          lucideMail
+          aria-hidden="true"
+          class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary"
+        ></svg>
+
+        <input
+          id="email"
+          name="email"
+          formControlName="email"
+          [attr.aria-invalid]="loginForm.controls.email.touched
+            && loginForm.controls.email.invalid"
+          [attr.aria-describedby]="loginForm.controls.email.touched
+            && loginForm.controls.email.invalid ? 'email-error' : null"
+          [class.border-danger]="loginForm.controls.email.touched
+            && loginForm.controls.email.invalid"
+          type="email"
+          autocomplete="username"
+          placeholder="name@company.com"
+          required
+          class="h-12 w-full rounded-control border border-border bg-surface pl-12 pr-4 text-sm text-text-primary outline-none transition-colors placeholder:text-disabled focus:border-primary focus:ring-2 focus:ring-primary/15"
+        />
+      </div>
+      @if (loginForm.controls.email.touched
+        && loginForm.controls.email.invalid) {
+        <p id="email-error" class="mt-2 text-xs text-danger">
+          @if (loginForm.controls.email.hasError('required')) {
+            กรุณากรอกอีเมลองค์กร
+          } @else if (loginForm.controls.email.hasError('maxlength')) {
+            อีเมลมีความยาวเกินกำหนด
+          } @else if (loginForm.controls.email.hasError('email')) {
+            กรุณากรอกอีเมลให้ถูกต้อง
+          }
+        </p>
+      }
+
+    </div>
+
+    <!-- Password Field -->
+    <div>
+      <label for="password" class="mb-2 block text-sm font-semibold text-text-primary">
+        รหัสผ่าน
+      </label>
+
+      <div class="relative">
+        <svg
+          lucideLockKeyhole
+          aria-hidden="true"
+          class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary"
+        ></svg>
+
+        <input
+          id="password"
+          name="password"
+          formControlName="password"
+          [attr.aria-invalid]="loginForm.controls.password.touched
+            && loginForm.controls.password.invalid"
+          [attr.aria-describedby]="loginForm.controls.password.touched
+            && loginForm.controls.password.invalid ? 'password-error' : null"
+          [class.border-danger]="loginForm.controls.password.touched
+            && loginForm.controls.password.invalid"
+          [type]="showPassword() ? 'text' : 'password'"
+          autocomplete="current-password"
+          placeholder="กรอกรหัสผ่าน"
+          required
+          class="h-12 w-full rounded-control border border-border bg-surface pl-12 pr-12 text-sm text-text-primary outline-none transition-colors placeholder:text-disabled focus:border-primary focus:ring-2 focus:ring-primary/15"
+        />
+
+        <button
+          type="button"
+          (click)="togglePassword()"
+          [disabled]="isLoading()"
+          [attr.aria-label]="showPassword() ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'"
+          class="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-text-secondary transition-colors hover:bg-background hover:text-primary"
+        >
+          @if (showPassword()) {
+            <svg lucideEyeOff class="h-5 w-5" aria-hidden="true"></svg>
+          } @else {
+            <svg lucideEye class="h-5 w-5" aria-hidden="true"></svg>
+          }
+        </button>
+      </div>
+
+      @if (loginForm.controls.password.touched
+        && loginForm.controls.password.invalid) {
+        <p id="password-error" class="mt-2 text-xs text-danger">
+          กรุณากรอกรหัสผ่าน
+        </p>
+      }
+
+      <!-- Forgot Password -->
+      <div class="mt-3 flex justify-end">
+        <a
+          routerLink="/forgot-password"
+          class="text-sm font-medium text-primary transition-colors hover:text-primary-hover hover:underline"
+        >
+          ลืมรหัสผ่าน?
+        </a>
+      </div>
+    </div>
+
+    <!-- Login Button -->
+    <button
+      type="submit"
+      [disabled]="isLoading()"
+      class="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-control bg-primary text-sm font-semibold text-white transition-colors hover:bg-primary-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      @if (isLoading()) {
+        <svg lucideLoaderCircle
+             class="h-5 w-5 animate-spin"
+             aria-hidden="true"></svg>
+
+        กำลังเข้าสู่ระบบ...
+      } @else {
+        เข้าสู่ระบบ
+
+        <svg lucideArrowRight
+             class="h-5 w-5"
+             aria-hidden="true"></svg>
+      }
+
+    </button>
+  </form>
+
+  <!-- Account Information -->
+  <div class="mt-8 border-t border-border pt-6 text-center">
+    <p class="text-sm text-text-secondary">หากยังไม่มีบัญชีผู้ใช้งาน</p>
+
+    <p class="mt-1 text-sm font-medium text-primary">กรุณาติดต่อผู้ดูแลระบบ</p>
+  </div>
 </section>
