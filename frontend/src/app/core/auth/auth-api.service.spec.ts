@@ -17,11 +17,12 @@ describe('AuthApiService', () => {
   let http: HttpTestingController;
 
   const login = {
-    email: 'employee@example.test',
+    username: 'Employee.01',
     password: 'test-password-only',
   };
 
   const invitation: InvitationRequest = {
+    username: login.username,
     email: 'employee@example.test',
     firstName: 'Test',
     lastName: 'Employee',
@@ -119,9 +120,9 @@ describe('AuthApiService', () => {
       method: 'POST',
       path: '/forgot-password',
       call: () => service.forgotPassword({
-        email: login.email,
+        email: invitation.email,
       }),
-      body: { email: login.email },
+      body: { email: invitation.email },
       response: null,
       status: 202,
     },

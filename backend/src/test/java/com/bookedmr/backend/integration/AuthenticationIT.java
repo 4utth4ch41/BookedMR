@@ -152,15 +152,23 @@ class AuthenticationIT {
         var adminSession = sessions.save(new AuthSession(adminId, time.get()));
         em.flush();
         String admin = access.issue(adminSession).getTokenValue();
+        String username = "Test.User_" + UUID.randomUUID().toString().substring(0, 12);
+        String canonical = username.toLowerCase(java.util.Locale.ROOT);
         String email = UUID.randomUUID() + "@example.org";
         String password = UUID.randomUUID().toString();
         String invite = """
-                {"email":"%s","firstName":"First","lastName":"Last","role":"EMPLOYEE"}
-                """.formatted(email);
+                {"username":"%s","email":"%s","firstName":"First","lastName":"Last","role":"EMPLOYEE"}
+                """.formatted(username, email);
+        request("/admin/invitations", invite.replace(username, " has-space"), admin, null, 400);
+        request("/admin/invitations", invite.replace("\"username\":\"" + username + "\",", ""), admin, null, 400);
         request("/admin/invitations", invite.replace("example.org", "sub.example.org"), admin, null, 400);
         var created = request("/admin/invitations", invite, admin, null, 201);
-        request("/admin/invitations", invite.replace(email, email.toUpperCase(java.util.Locale.ROOT)), admin, null, 409);
+        request("/admin/invitations", invite.replace(username, "distinct.name")
+                .replace(email, email.toUpperCase(java.util.Locale.ROOT)), admin, null, 409);
+        request("/admin/invitations", invite.replace(username, canonical)
+                .replace(email, "another@example.org"), admin, null, 409);
         long id = json.readTree(created.getContentAsByteArray()).get("userId").asLong();
+        assertEquals(canonical, users.findById(id).orElseThrow().getUsername());
         request("/admin/invitations/" + id + "/resend", "{}", admin, null, 429);
         String previous = delivered();
         for (int i=0; i<5; i++) {
@@ -173,7 +181,15 @@ class AuthenticationIT {
         String activation = payload(delivered(), password);
         request("/activate", activation, null, null, 204);
         request("/activate", activation, null, null, 400);
-        String login = credentials(email, password);
+        String login = credentials(username.toUpperCase(java.util.Locale.ROOT), password);
+        for (String invalid : new String[]{credentials(email, password), credentials(email, password)
+                .replace("\"username\"", "\"email\""), credentials(" " + username, password),
+                credentials("not-a-real-user", password)}) {
+            var denial = request("/login", invalid, null, null, 401);
+            assertEquals("INVALID_CREDENTIALS", json.readTree(denial.getContentAsByteArray()).get("error").asString());
+        }
+        assertEquals(0, jdbc.queryForObject("select failed_attempts from user_login_security where user_id=?",
+                Integer.class, id));
         assertEquals(403, mvc.perform(post(BASE + "/login").secure(true).contentType("application/json")
                 .content(login)).andReturn().getResponse().getStatus());
         var first = request("/login", login, null, null, 200);
@@ -187,7 +203,7 @@ class AuthenticationIT {
         request("/logout", "{}", token(other), null, 204);
         request("/refresh", "{}", null, other.getCookie(REFRESH), 401);
         String beforeLock = token(request("/login", login, null, null, 200));
-        for (int i=0; i<5; i++) request("/login", credentials(email, UUID.randomUUID().toString()), null, null, 401);
+        for (int i=0; i<5; i++) request("/login", credentials(i % 2 == 0 ? canonical : username, UUID.randomUUID().toString()), null, null, 401);
         assertEquals(5, jdbc.queryForObject("select failed_attempts from user_login_security where user_id=?", Integer.class, id));
         request("/logout", "{}", beforeLock, null, 401);
         String forgot = "{\"email\":\"" + email + "\"}";
@@ -197,7 +213,7 @@ class AuthenticationIT {
         request("/forgot-password", forgot, null, null, 202);
         request("/reset-password", reset, null, null, 204);
         request("/reset-password", reset, null, null, 400);
-        String next = credentials(email, replacement);
+        String next = credentials(canonical, replacement);
         request("/login", next, null, null, 401);
         request("/admin/users/" + id + "/unlock", "{}", admin, null, 204);
         var device = request("/login", next, null, null, 200);
@@ -206,13 +222,13 @@ class AuthenticationIT {
         request("/change-password", "{\"currentPassword\":\"" + replacement + "\",\"password\":\"" + changed + "\"}",
                 token(second), null, 204);
         request("/refresh", "{}", null, device.getCookie(REFRESH), 401);
-        var beforeReset = request("/login", credentials(email, changed), null, null, 200);
+        var beforeReset = request("/login", credentials(username, changed), null, null, 200);
         time.updateAndGet(t -> t.plusSeconds(60));
         request("/forgot-password", forgot, null, null, 202);
         String finalPassword = UUID.randomUUID().toString();
         request("/reset-password", payload(delivered(), finalPassword), null, null, 204);
         request("/refresh", "{}", null, beforeReset.getCookie(REFRESH), 401);
-        request("/login", credentials(email, finalPassword), null, null, 200);
+        request("/login", credentials(username, finalPassword), null, null, 200);
         assertEquals(1, jdbc.queryForObject("""
                 select count(*) from audit_logs where event_type='REFRESH_REUSE'
                 and entity_id=? and outcome='DENIED' and metadata is null
@@ -223,8 +239,44 @@ class AuthenticationIT {
         return "{\"token\":\"" + token + "\",\"password\":\"" + password + "\"}";
     }
 
-    private static String credentials(String email, String password) {
-        return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+    private static String credentials(String username, String password) {
+        return "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}";
+    }
+
+    @Test
+    @Transactional
+    void firstAdminResolvesByCanonicalUsernameWithOriginalCredentials() {
+        var admin = users.findLockedByUsername("admin").orElseThrow();
+        assertEquals(adminId, admin.getId());
+        assertEquals("admin", admin.getUsername());
+        assertTrue(admin.getPasswordHash().startsWith("$argon2id$"));
+    }
+
+    @Test
+    void concurrentCaseVariantsContendOnTheUniqueIndex() throws Exception {
+        // Hold the first uncommitted insert. A second identity and email must still
+        // wait for it. Neither transaction may persist a user in the seed fixture.
+        String insert = """
+                insert into public.users(username, email, first_name, last_name)
+                values (?, ?, 'Test', 'Fixture')
+                """;
+        var tx = new TransactionTemplate(manager);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                jdbc.update(insert, "parallel.user", "one@example.invalid");
+                var contender = pool.submit(() -> tx.executeWithoutResult(second -> {
+                    second.setRollbackOnly();
+                    jdbc.execute("set local lock_timeout = '350ms'");
+                    jdbc.update(insert, "Parallel.User", "two@example.invalid");
+                }));
+                var failure = assertThrows(ExecutionException.class, () -> contender.get(5, TimeUnit.SECONDS));
+                Throwable cause = failure;
+                while (cause.getCause() != null) cause = cause.getCause();
+                assertTrue(cause instanceof java.sql.SQLException e && "55P03".equals(e.getSQLState()));
+            });
+        }
+        assertFalse(users.existsByUsername("parallel.user"));
     }
 
     @Test

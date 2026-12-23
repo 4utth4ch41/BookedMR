@@ -39,7 +39,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     UserId invite(@AuthenticationPrincipal Jwt actor, @RequestBody Invitation request) {
         return new UserId(invitations.invite(Long.valueOf(actor.getSubject()), sessionId(actor),
-                request.email(),
+                request.username(), request.email(),
                 request.firstName(), request.lastName(), request.role()));
     }
 
@@ -57,7 +57,7 @@ public class AuthController {
 
     @PostMapping("/login")
     Access login(@RequestBody Login request, HttpServletResponse response) {
-        return grant(sessions.login(request.email(), request.password()), response);
+        return grant(sessions.login(request.username(), request.password()), response);
     }
 
     @PostMapping("/refresh")

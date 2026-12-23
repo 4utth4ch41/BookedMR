@@ -35,45 +35,45 @@
     [attr.aria-busy]="isLoading()"
     novalidate
     class="space-y-6">
-    <!-- Email Field -->
+    <!-- Username Field -->
     <div>
-      <label for="email" class="mb-2 block text-sm font-semibold text-text-primary">
-        อีเมลองค์กร
+      <label for="username" class="mb-2 block text-sm font-semibold text-text-primary">
+        ชื่อผู้ใช้
       </label>
 
       <div class="relative">
         <svg
-          lucideMail
+          lucideUser
           aria-hidden="true"
           class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-secondary"
         ></svg>
 
         <input
-          id="email"
-          name="email"
-          formControlName="email"
-          [attr.aria-invalid]="loginForm.controls.email.touched
-            && loginForm.controls.email.invalid"
-          [attr.aria-describedby]="loginForm.controls.email.touched
-            && loginForm.controls.email.invalid ? 'email-error' : null"
-          [class.border-danger]="loginForm.controls.email.touched
-            && loginForm.controls.email.invalid"
-          type="email"
+          id="username"
+          name="username"
+          formControlName="username"
+          [attr.aria-invalid]="loginForm.controls.username.touched
+            && loginForm.controls.username.invalid"
+          [attr.aria-describedby]="loginForm.controls.username.touched
+            && loginForm.controls.username.invalid ? 'username-error' : null"
+          [class.border-danger]="loginForm.controls.username.touched
+            && loginForm.controls.username.invalid"
+          type="text"
+          autocapitalize="none"
+          spellcheck="false"
           autocomplete="username"
-          placeholder="name@company.com"
+          placeholder="กรอกชื่อผู้ใช้"
           required
           class="h-12 w-full rounded-control border border-border bg-surface pl-12 pr-4 text-sm text-text-primary outline-none transition-colors placeholder:text-disabled focus:border-primary focus:ring-2 focus:ring-primary/15"
         />
       </div>
-      @if (loginForm.controls.email.touched
-        && loginForm.controls.email.invalid) {
-        <p id="email-error" class="mt-2 text-xs text-danger">
-          @if (loginForm.controls.email.hasError('required')) {
-            กรุณากรอกอีเมลองค์กร
-          } @else if (loginForm.controls.email.hasError('maxlength')) {
-            อีเมลมีความยาวเกินกำหนด
-          } @else if (loginForm.controls.email.hasError('email')) {
-            กรุณากรอกอีเมลให้ถูกต้อง
+      @if (loginForm.controls.username.touched
+        && loginForm.controls.username.invalid) {
+        <p id="username-error" class="mt-2 text-xs text-danger">
+          @if (loginForm.controls.username.hasError('required')) {
+            กรุณากรอกชื่อผู้ใช้
+          } @else {
+            ชื่อผู้ใช้ต้องมี 3–30 ตัวอักษร ใช้ A–Z, a–z, 0–9 หรือ . _ - เท่านั้น
           }
         </p>
       }

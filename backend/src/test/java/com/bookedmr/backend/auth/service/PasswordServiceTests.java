@@ -45,7 +45,7 @@ class PasswordServiceTests {
             new PasswordValidator(Optional.of(p -> false)), encoder, tokens);
     private final PasswordService service = new PasswordService(users, resets, logins, sessions, revoke, mail, auth,
             mock(EntityManager.class), new AdminAccess(users, sessions, auth));
-    private final User user = new User("test@example.org", "First", "Last", null);
+    private final User user = new User("test", "test@example.org", "First", "Last", null);
     private final UserLoginSecurity login = new UserLoginSecurity(2L);
     private final String raw = tokens.generate();
     private final String password = UUID.randomUUID().toString();
@@ -113,7 +113,7 @@ class PasswordServiceTests {
         UUID sid = UUID.randomUUID();
         assertThrows(AuthFailure.class, () -> service.unlock(2L, sid, 2L));
         when(sessions.liveRole(sid, 1L, now, now)).thenReturn(Optional.of(UserRole.ADMIN));
-        User admin = new User("a@example.org", "First", "Last", null);
+        User admin = new User("admin", "a@example.org", "First", "Last", null);
         admin.setRole(UserRole.ADMIN);
         admin.setStatus(UserStatus.ACTIVE);
         when(users.findLockedById(1L)).thenReturn(Optional.of(admin));

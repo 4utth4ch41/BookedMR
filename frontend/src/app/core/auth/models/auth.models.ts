@@ -3,7 +3,7 @@ export type UserRole = 'EMPLOYEE' | 'ADMIN';
 
 // Login
 export interface LoginRequest {
-  email: string;
+  username: string;
   password: string;
 }
 
@@ -23,6 +23,7 @@ export interface CsrfResponse {
 
 // Invitation
 export interface InvitationRequest {
+  username: string;
   email: string;
   firstName: string;
   lastName: string;

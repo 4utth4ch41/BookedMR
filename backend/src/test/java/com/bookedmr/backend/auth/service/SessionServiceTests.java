@@ -67,7 +67,7 @@ class SessionServiceTests {
     @Test
     void rotationPreservesHistoryAndReplayRevokesOnlyAffectedSession() {
         var generator = new SecureTokenGenerator();
-        var user = new User("a@example.org", "First", "Last", null);
+        var user = new User("admin", "a@example.org", "First", "Last", null);
         user.setStatus(UserStatus.ACTIVE);
         var users = mock(UserRepository.class);
         var repo = mock(RefreshTokenRepository.class);

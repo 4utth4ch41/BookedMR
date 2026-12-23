@@ -36,7 +36,7 @@
       <nav aria-label="เมนูหลัก"
            class="hidden items-center gap-6 md:flex">
 
-        @for (item of navigationItems; track item.path) {
+        @for (item of navigationItems(); track item.path) {
           <a [routerLink]="item.path"
              routerLinkActive="text-primary font-semibold"
              [routerLinkActiveOptions]="{ exact: true }"
@@ -90,7 +90,7 @@
          class="border-t border-border px-4 py-3 md:hidden"
          [class.hidden]="!mobileMenuOpen()">
 
-      @for (item of navigationItems; track item.path) {
+      @for (item of navigationItems(); track item.path) {
         <a [routerLink]="item.path"
            routerLinkActive="bg-primary-light text-primary font-semibold"
            [routerLinkActiveOptions]="{ exact: true }"

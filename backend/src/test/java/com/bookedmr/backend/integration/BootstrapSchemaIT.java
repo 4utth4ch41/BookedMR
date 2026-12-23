@@ -37,25 +37,30 @@ class BootstrapSchemaIT {
 
             var seed = new SeedChecks();
             var jdbc = new JdbcTemplate(db);
-            boolean applied = jdbc.queryForObject(
-                    "select exists(select from public.flyway_schema_history where version='8')", Boolean.class);
-            if (!applied) {
-                verifySchema(jdbc, false);
+            int version = jdbc.queryForObject(
+                    "select max(version::int) from public.flyway_schema_history where success", Integer.class);
+            assertTrue(version >= 7 && version <= 9);
+            verifySchema(jdbc, version);
+            if (version == 7) {
                 seed.beforeMigration(db);
+            } else {
+                seed.verify(jdbc);
             }
             Flyway flyway = Flyway.configure().dataSource(db).defaultSchema("public")
-                    .locations("classpath:db/migration", "filesystem:dev-seed").target("8")
+                    .locations("classpath:db/migration", "filesystem:dev-seed").target("9")
                     .baselineOnMigrate(false).validateOnMigrate(true).cleanDisabled(true).load();
             assertSame(db, flyway.getConfiguration().getDataSource());
             try {
-                assertEquals(applied ? 0 : 1, flyway.migrate().migrationsExecuted);
+                assertEquals(9 - version, flyway.migrate().migrationsExecuted);
                 flyway.validate();
                 assertEquals(0, flyway.migrate().migrationsExecuted);
             } catch (RuntimeException failure) {
                 fail("Guarded seed migration failed. No automatic repair attempted.");
             }
 
-            verifySchema(jdbc, true);
+            verifySchema(jdbc, 9);
+            assertEquals(1, jdbc.queryForObject(
+                    "select count(*) from public.users where role='ADMIN' and username='admin'", Integer.class));
             seed.verify(jdbc);
             seed.rejectActiveAdmin(db);
             validateMappings(db);
@@ -76,8 +81,8 @@ class BootstrapSchemaIT {
         }
     }
 
-    private static void verifySchema(JdbcTemplate jdbc, boolean seeded) throws Exception {
-        int version = seeded ? 8 : 7;
+    private static void verifySchema(JdbcTemplate jdbc, int version) throws Exception {
+        boolean seeded = version >= 8;
         assertEquals(java.util.stream.IntStream.rangeClosed(1, version).mapToObj(String::valueOf).toList(), jdbc.queryForList(
                 "select version from public.flyway_schema_history where success order by installed_rank", String.class));
         assertEquals(version, jdbc.queryForObject("select count(*) from public.flyway_schema_history", Integer.class));
@@ -86,7 +91,8 @@ class BootstrapSchemaIT {
 
         StringBuilder ddl = new StringBuilder();
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-            for (Path file : files.filter(p -> p.getFileName().toString().matches("V[1-7]__.*sql")).toList()) {
+            String pattern = version == 9 ? "V[1-79]__.*sql" : "V[1-7]__.*sql";
+            for (Path file : files.filter(p -> p.getFileName().toString().matches(pattern)).toList()) {
                 ddl.append(Files.readString(file)).append('\n');
             }
         }
@@ -103,8 +109,8 @@ class BootstrapSchemaIT {
                 """, Integer.class));
         var constraints = names(ddl, "(?:ADD )?CONSTRAINT");
         var indexes = names(ddl, "CREATE (?:UNIQUE )?INDEX");
-        assertEquals(63, constraints.size());
-        assertEquals(25, indexes.size());
+        assertEquals(version == 9 ? 64 : 63, constraints.size());
+        assertEquals(version == 9 ? 26 : 25, indexes.size());
         assertTrue(jdbc.queryForList("""
                 select conname from pg_constraint where connamespace='public'::regnamespace and convalidated
                 """, String.class).containsAll(constraints));

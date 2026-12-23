@@ -2,6 +2,7 @@ package com.bookedmr.backend.user.entity;
 
 import java.time.Instant;
 
+import com.bookedmr.backend.user.Username;
 import com.bookedmr.backend.user.enums.UserRole;
 import com.bookedmr.backend.user.enums.UserStatus;
 
@@ -31,6 +32,10 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Setter(AccessLevel.NONE)
     private Long id;
+
+    @Column(name = "username", nullable = false, updatable = false, length = 30)
+    @Setter(AccessLevel.NONE)
+    private String username;
 
     @Column(name = "email", nullable = false, length = 254)
     private String email;
@@ -77,11 +82,13 @@ public class User {
     private Instant updatedAt;
 
     public User(
+            String username,
             String email,
             String firstName,
             String lastName,
             Long createdBy
     ) {
+        this.username = Username.normalize(username);
         this.email = email;
         this.firstName = firstName;
         this.lastName = lastName;

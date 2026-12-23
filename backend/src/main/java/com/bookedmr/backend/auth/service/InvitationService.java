@@ -19,6 +19,7 @@ import com.bookedmr.backend.auth.entity.UserLoginSecurity;
 import com.bookedmr.backend.auth.enums.ActivationTokenPurpose;
 import com.bookedmr.backend.auth.repository.AccountActivationTokenRepository;
 import com.bookedmr.backend.auth.repository.UserLoginSecurityRepository;
+import com.bookedmr.backend.user.Username;
 import com.bookedmr.backend.user.entity.User;
 import com.bookedmr.backend.user.enums.UserRole;
 import com.bookedmr.backend.user.repository.UserRepository;
@@ -41,7 +42,8 @@ public class InvitationService {
     @Value("${bookedmr.security.email.allowed-domains:}")
     private String domains;
 
-    public long invite(Long actor, UUID sid, String email, String firstName, String lastName, UserRole role) {
+    public long invite(Long actor, UUID sid, String username, String email,
+            String firstName, String lastName, UserRole role) {
         admins.lock(actor, sid, null, "INVITATION");
         EmailPolicy policy;
         try {
@@ -50,7 +52,9 @@ public class InvitationService {
             throw auth.deny(actor, "INVITATION", null, UNAVAILABLE);
         }
         String address;
+        String normalized;
         try {
+            normalized = Username.normalize(username);
             address = policy.validate(email);
         } catch (IllegalArgumentException invalid) {
             throw auth.deny(actor, "INVITATION", null, INVALID_INPUT);
@@ -59,10 +63,10 @@ public class InvitationService {
             throw auth.deny(actor, "INVITATION", null, INVALID_INPUT);
         }
         delivery.requireConfigured();
-        if (users.existsByEmailIgnoreCase(address)) {
+        if (users.existsByUsername(normalized) || users.existsByEmailIgnoreCase(address)) {
             throw auth.deny(actor, "INVITATION", null, CONFLICT);
         }
-        User user = new User(address, firstName.strip(), lastName.strip(), actor);
+        User user = new User(normalized, address, firstName.strip(), lastName.strip(), actor);
         user.setRole(role);
         users.save(user);
         security.save(new UserLoginSecurity(user.getId()));

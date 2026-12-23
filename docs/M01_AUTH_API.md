@@ -33,10 +33,10 @@ case-sensitive. IDs are integers. Timestamps are ISO 8601 UTC strings.
 | Method and path | Authorization | JSON fields | Success |
 |---|---|---|---|
 | GET `/csrf` | Public | None | 200 with `token` |
-| POST `/admin/invitations` | Admin | `email`, `firstName`, `lastName`, `role` | 201 with `userId` |
+| POST `/admin/invitations` | Admin | `username`, `email`, `firstName`, `lastName`, `role` | 201 with `userId` |
 | POST `/admin/invitations/{id}/resend` | Admin | None | 204 |
 | POST `/activate` | Public | `token`, `password` | 204 |
-| POST `/login` | Public | `email`, `password` | 200 with access response |
+| POST `/login` | Public | `username`, `password` | 200 with access response |
 | POST `/refresh` | Refresh cookie | None | 200 with access response |
 | POST `/logout` | Bearer | None | 204 |
 | POST `/forgot-password` | Public | `email` | 202 |
@@ -45,6 +45,10 @@ case-sensitive. IDs are integers. Timestamps are ISO 8601 UTC strings.
 | POST `/admin/users/{id}/unlock` | Admin | None | 204 |
 
 All request fields are strings. Use `EMPLOYEE` or `ADMIN` for role.
+Usernames must contain 3–30 ASCII letters, digits, periods, underscores or
+hyphens. Whitespace is rejected. The server lowercases usernames with
+`Locale.ROOT` and enforces case-insensitive uniqueness. Login never falls
+back to email. Recovery still uses email and activation uses a token.
 Names must contain 1–100 Unicode code points after stripping surrounding
 whitespace. Creation requires a valid, unique email of at most 254 characters
 on an exact allowlisted domain. Email comparison is case-insensitive.
@@ -80,7 +84,7 @@ different response shape.
 | 400 | `INVALID_INPUT`, `INVALID_TOKEN`, `PASSWORD_REJECTED` | Correct input or request a new link |
 | 401 | `INVALID_CREDENTIALS`, `UNAUTHORIZED` | Check credentials or authenticate again |
 | 403 | `FORBIDDEN` | Check CSRF and permissions. Do not retry blindly |
-| 409 | `CONFLICT` | Check duplicate email, account state or unlock eligibility |
+| 409 | `CONFLICT` | Check duplicate username or email, account state or unlock eligibility |
 | 429 | `RATE_LIMITED` | Wait before asking the Admin to resend |
 | 503 | `UNAVAILABLE` | Contact the operator about missing configuration |
 | 500 | `INTERNAL_ERROR` | Report the failure without request bodies or credentials |

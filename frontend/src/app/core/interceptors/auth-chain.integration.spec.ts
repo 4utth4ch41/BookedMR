@@ -21,7 +21,7 @@ const protectedUrl = '/api/private';
 const markerKey = 'bookedmr.auth.generation';
 const sid = '00000000-0000-4000-8000-000000000001';
 const otherSid = '00000000-0000-4000-8000-000000000002';
-const credentials = { email: 'fixture@example.invalid', password: 'synthetic fixture' };
+const credentials = { username: 'fixture.user', password: 'synthetic fixture' };
 
 function jwt(sessionId: string | undefined, rotation = 0) {
   const payload = btoa(JSON.stringify({ sid: sessionId, rotation }))
@@ -548,6 +548,7 @@ describe('Authentication HTTP chain', () => {
     expect(other.state.hasSession()).toBe(false);
     await issueCsrf();
     const login = tab.http.expectOne('/api/auth/login');
+    expect(login.request.body).toEqual(credentials);
     expect(login.request.headers.has('Authorization')).toBe(false);
     expect(login.request.headers.get('X-XSRF-TOKEN')).toBe('fresh');
     login.flush(session());

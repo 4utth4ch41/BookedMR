@@ -236,4 +236,21 @@ describe('Application Routing', () => {
       expect(TestBed.inject(Router).url).toBe('/login');
     }
   });
+
+  for (const role of ['EMPLOYEE', 'ADMIN'] as const) {
+    it(`shows the correct desktop and mobile invitation links for ${role}`, async () => {
+      signIn(role);
+      const harness = await RouterTestingHarness.create('/home');
+      const root = harness.routeNativeElement!;
+      root.querySelector<HTMLButtonElement>('button[aria-controls="mobile-navigation"]')!.click();
+      harness.detectChanges();
+
+      for (const menu of ['nav[aria-label="เมนูหลัก"]', '#mobile-navigation']) {
+        const nav = root.querySelector(menu)!;
+        expect(nav.querySelector('a[href="/schedule"]')).toBeTruthy();
+        expect(nav.querySelectorAll('a[href="/admin/invitations"]').length)
+          .toBe(role === 'ADMIN' ? 1 : 0);
+      }
+    });
+  }
 });

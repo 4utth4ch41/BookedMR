@@ -40,9 +40,9 @@ public class SessionService {
         @Override public String toString() { return "Grant[redacted]"; }
     }
 
-    public Grant login(String email, String password) {
+    public Grant login(String username, String password) {
         access.requireConfigured();
-        var user = credentials.verify(email, password);
+        var user = credentials.verify(username, password);
         Instant now = auth.now();
         return issue(sessions.save(new AuthSession(user.getId(), now)), null, now, user.getRole());
     }

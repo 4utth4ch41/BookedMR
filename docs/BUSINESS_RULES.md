@@ -14,7 +14,12 @@ Do not invent or silently change business rules.
 ## M01 — Authentication
 
 ### Account Activation
-- Login uses company email and password.
+- M01-CR-01 requires username and password for login. Email login is disabled.
+- Admin invitations require a unique username and a unique company email.
+  Keep email for activation delivery and password recovery.
+- Usernames are immutable and case-insensitively unique. Allow 3–30 ASCII
+  letters, digits, periods, underscores or hyphens. Reject whitespace and
+  normalize to lowercase with `Locale.ROOT`.
 - No public self-registration.
 - Admin creates and invites accounts.
 - Employees set their own passwords through activation.
@@ -129,9 +134,11 @@ a validated private backup before writing. Recheck eligibility under a
 user table lock and verify the three linked records before committing.
 Normal startup never provisions an account.
 
-Keep development at V7 and test at V8. Reserve V9 for the next shared
-migration. Do not create another V8, edit migration history or relax the
-test guard. Test validation must continue to resolve the original private V8.
+The shared M01-CR-01 migration V9 follows V7 in development and private V8
+in the isolated test database. It assigns `admin` to the First Admin and
+`user-<id>` to other existing accounts. Do not create another V8, edit
+migration history or relax the test guard. Test validation must continue
+to resolve the original private V8.
 
 #### Historical bootstrap rules and scope of supersession
 

@@ -39,8 +39,8 @@ describe('Login', () => {
     role: 'ADMIN',
   };
 
-  function email(): HTMLInputElement {
-    return root.querySelector<HTMLInputElement>('#email')!;
+  function username(): HTMLInputElement {
+    return root.querySelector<HTMLInputElement>('#username')!;
   }
 
   function password(): HTMLInputElement {
@@ -69,10 +69,10 @@ describe('Login', () => {
   }
 
   function fillForm(
-    emailValue = 'employee@example.com',
+    usernameValue = 'Employee.01',
     passwordValue = 'MockPassword123!',
   ): void {
-    setInput(email(), emailValue);
+    setInput(username(), usernameValue);
     setInput(password(), passwordValue);
   }
 
@@ -123,8 +123,10 @@ describe('Login', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should render email and password fields', () => {
-    expect(email().type).toBe('email');
+  it('should render username and password fields', () => {
+    expect(username().type).toBe('text');
+    expect(username().autocomplete).toBe('username');
+    expect(root.querySelector('#email')).toBeNull();
     expect(password().type).toBe('password');
     expect(submitButton()).toBeTruthy();
   });
@@ -133,23 +135,23 @@ describe('Login', () => {
     submit();
 
     expect(auth.login).not.toHaveBeenCalled();
-    expect(root.querySelector('#email-error')?.textContent)
-      .toContain('กรุณากรอกอีเมลองค์กร');
+    expect(root.querySelector('#username-error')?.textContent)
+      .toContain('กรุณากรอกชื่อผู้ใช้');
     expect(root.querySelector('#password-error')?.textContent)
       .toContain('กรุณากรอกรหัสผ่าน');
   });
 
-  it('should reject an invalid email', () => {
-    fillForm('invalid-email');
+  it('should reject an invalid username', () => {
+    fillForm('employee@example.com');
     submit();
 
     expect(auth.login).not.toHaveBeenCalled();
-    expect(root.querySelector('#email-error')?.textContent)
-      .toContain('กรุณากรอกอีเมลให้ถูกต้อง');
+    expect(root.querySelector('#username-error')?.textContent)
+      .toContain('ชื่อผู้ใช้ต้องมี 3–30 ตัวอักษร');
   });
 
   it('should reject an empty password', () => {
-    fillForm('employee@example.com', '');
+    fillForm('Employee.01', '');
     submit();
 
     expect(auth.login).not.toHaveBeenCalled();
@@ -175,7 +177,7 @@ describe('Login', () => {
     submit();
 
     expect(auth.login).toHaveBeenCalledExactlyOnceWith({
-      email: 'employee@example.com',
+      username: 'Employee.01',
       password: 'MockPassword123!',
     });
   });
@@ -183,11 +185,11 @@ describe('Login', () => {
   it('should preserve password whitespace and case', () => {
     const value = '  MockPasswordABC!  ';
 
-    fillForm('employee@example.com', value);
+    fillForm('Employee.01', value);
     submit();
 
     expect(auth.login).toHaveBeenCalledExactlyOnceWith({
-      email: 'employee@example.com',
+      username: 'Employee.01',
       password: value,
     });
   });
@@ -213,7 +215,7 @@ describe('Login', () => {
     fillForm();
     submit();
 
-    expect(email().disabled).toBe(true);
+    expect(username().disabled).toBe(true);
     expect(password().disabled).toBe(true);
     expect(toggleButton().disabled).toBe(true);
   });
@@ -263,7 +265,7 @@ describe('Login', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
 
-      expect(email().disabled).toBe(false);
+      expect(username().disabled).toBe(false);
       expect(password().disabled).toBe(false);
       expect(submitButton().disabled).toBe(false);
       expect(password().value).toBe('');
@@ -303,7 +305,7 @@ describe('Login', () => {
       .toContain('ไม่สามารถเชื่อมต่อระบบได้');
   });
 
-  it('should clear the password but retain the email on failure', () => {
+  it('should clear the password but retain the username on failure', () => {
     auth.login.mockReturnValue(
       throwError(() => new HttpErrorResponse({
         status: 401,
@@ -314,7 +316,7 @@ describe('Login', () => {
     submit();
 
     expect(password().value).toBe('');
-    expect(email().value).toBe('employee@example.com');
+    expect(username().value).toBe('Employee.01');
   });
 
   it('should restore controls after authentication fails', () => {
@@ -327,7 +329,7 @@ describe('Login', () => {
     fillForm();
     submit();
 
-    expect(email().disabled).toBe(false);
+    expect(username().disabled).toBe(false);
     expect(password().disabled).toBe(false);
     expect(submitButton().disabled).toBe(false);
   });
@@ -489,4 +491,27 @@ describe('Login', () => {
 
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
+
+  it.each(['ab', 'x'.repeat(31), ' user', 'user ', 'first last', 'a+b', 'ชื่อ', 'abK'])(
+    'rejects invalid username %s without trimming or submitting',
+    value => {
+      fillForm(value);
+      submit();
+      expect(auth.login).not.toHaveBeenCalled();
+      expect(username().getAttribute('aria-invalid')).toBe('true');
+      expect(username().getAttribute('aria-describedby')).toBe('username-error');
+    },
+  );
+
+  it.each(['A_1', 'a.-' + 'z'.repeat(27), 'admin'])(
+    'submits the username %s without an email field',
+    value => {
+      fillForm(value);
+      submit();
+      expect(auth.login).toHaveBeenCalledExactlyOnceWith({
+        username: value,
+        password: expect.any(String),
+      });
+    },
+  );
 });

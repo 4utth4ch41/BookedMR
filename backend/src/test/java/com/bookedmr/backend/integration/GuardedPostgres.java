@@ -21,9 +21,9 @@ public class GuardedPostgres {
         var jdbc = new JdbcTemplate(db);
         int versions = jdbc.queryForObject("""
                 select count(*) from public.flyway_schema_history
-                where success and version in ('1','2','3','4','5','6','7','8')
+                where success and version in ('1','2','3','4','5','6','7','8','9')
                 """, Integer.class);
-        if (versions != 8) throw new IllegalStateException("Requires pre-existing test schema V8");
+        if (versions != 9) throw new IllegalStateException("Requires pre-existing test schema V9");
         Flyway.configure().dataSource(db).defaultSchema("public")
                 .locations("classpath:db/migration", "filesystem:dev-seed")
                 .baselineOnMigrate(false).cleanDisabled(true).load().validate();

@@ -44,7 +44,7 @@ class InvitationLoginTests {
     private final UUID sid = UUID.randomUUID();
     private final InvitationService service = new InvitationService(users, security, invitations,
             mock(EntityManager.class), auth, delivery, new AdminAccess(users, sessions, auth));
-    private final User target = new User("user@example.org", "First", "Last", 1L);
+    private final User target = new User("user", "user@example.org", "First", "Last", 1L);
     private final SessionRevocation revocation = mock(SessionRevocation.class);
     private final UserLoginSecurity state = new UserLoginSecurity(2L);
     private final String candidate = UUID.randomUUID().toString();
@@ -54,7 +54,7 @@ class InvitationLoginTests {
 
     @BeforeEach
     void setup() {
-        User actor = new User("admin@example.org", "First", "Last", null);
+        User actor = new User("admin", "admin@example.org", "First", "Last", null);
         ReflectionTestUtils.setField(actor, "id", 1L);
         ReflectionTestUtils.setField(target, "id", 2L);
         ReflectionTestUtils.setField(service, "domains", "example.org");
@@ -63,7 +63,7 @@ class InvitationLoginTests {
         when(sessions.liveRole(sid, 1L, now, now)).thenReturn(Optional.of(UserRole.ADMIN));
         when(users.findLockedById(1L)).thenReturn(Optional.of(actor));
         when(users.findLockedById(2L)).thenReturn(Optional.of(target));
-        when(users.findLockedByEmail(target.getEmail())).thenReturn(Optional.of(target));
+        when(users.findLockedByUsername(target.getUsername())).thenReturn(Optional.of(target));
         when(security.findLockedByUserId(2L)).thenReturn(Optional.of(state));
         when(invitations.findOwnerId(tokens.hash(raw))).thenReturn(Optional.of(2L));
         when(invitations.findLockedByTokenHash(tokens.hash(raw))).thenReturn(Optional.of(token));
@@ -94,7 +94,7 @@ class InvitationLoginTests {
     void onlyActiveAdminCanInviteOrResend() {
         target.setStatus(UserStatus.ACTIVE);
         assertThrows(AuthFailure.class, () -> service.resend(2L, sid, 1L));
-        assertThrows(AuthFailure.class, () -> service.invite(2L, sid, target.getEmail(), "F", "L", UserRole.ADMIN));
+        assertThrows(AuthFailure.class, () -> service.invite(2L, sid, target.getUsername(), target.getEmail(), "F", "L", UserRole.ADMIN));
         verifyNoInteractions(delivery);
     }
 
@@ -121,7 +121,8 @@ class InvitationLoginTests {
         target.setStatus(UserStatus.ACTIVE);
         var login = new LoginCredentials(users, security, auth, revocation);
         for (int i=1; i<=6; i++) {
-            assertThrows(AuthFailure.class, () -> login.verify(target.getEmail(), candidate));
+            String username = i % 2 == 0 ? "User" : "USER";
+            assertThrows(AuthFailure.class, () -> login.verify(username, candidate));
             assertEquals(Math.min(5, i), state.getFailedAttempts());
             assertEquals(i >= 5, state.isLocked());
         }
@@ -134,7 +135,37 @@ class InvitationLoginTests {
         var login = new LoginCredentials(users, security, auth, revocation);
         state.recordFailedAttempt(now);
         when(encoder.matches(any(), any())).thenReturn(true);
-        assertSame(target, login.verify(target.getEmail(), candidate));
+        assertSame(target, login.verify("UsEr", candidate));
         assertEquals(0, state.getFailedAttempts());
+    }
+
+    @Test
+    void rejectsMalformedIdentifiersWithoutEmailLookupOrLocking() {
+        var login = new LoginCredentials(users, security, auth, revocation);
+        for (String invalid : new String[]{null, "", "ab", "a".repeat(31), "first last", " user", "user ",
+                "user\n", "a\tb", "user@example.org", "ชื่อ", "a/b", "a+b", "abK"}) {
+            assertEquals(AuthFailure.Code.INVALID_CREDENTIALS,
+                    assertThrows(AuthFailure.class, () -> login.verify(invalid, candidate)).code);
+            assertEquals(AuthFailure.Code.INVALID_INPUT, assertThrows(AuthFailure.class,
+                    () -> service.invite(1L, sid, invalid, target.getEmail(), "F", "L", UserRole.EMPLOYEE)).code);
+        }
+        verify(users, never()).findLockedByEmail(any());
+        verify(users, never()).findLockedByUsername(any());
+        verify(users, never()).save(any());
+        verifyNoInteractions(delivery);
+        assertEquals(0, state.getFailedAttempts());
+    }
+
+    @Test
+    void usernameBoundariesAndDuplicateCheckUseCanonicalForm() {
+        assertEquals("a_1", new User("A_1", "a@example.org", "A", "B", null).getUsername());
+        String input = "I.-" + "Z".repeat(27);
+        String expected = "i.-" + "z".repeat(27);
+        assertEquals(expected, new User(input, "b@example.org", "A", "B", null).getUsername());
+        when(users.existsByUsername(expected)).thenReturn(true);
+        assertEquals(AuthFailure.Code.CONFLICT, assertThrows(AuthFailure.class,
+                () -> service.invite(1L, sid, input, target.getEmail(), "F", "L", UserRole.EMPLOYEE)).code);
+        verify(users, never()).save(any());
+        verify(delivery, never()).send(any(), any(), any());
     }
 }

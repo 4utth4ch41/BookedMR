@@ -21,6 +21,14 @@ public interface UserRepository extends Repository<User, Long> {
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where lower(u.username) = :username")
+    Optional<User> findLockedByUsername(@Param("username") String normalizedUsername);
+
+    @Query("select count(u) > 0 from User u where lower(u.username) = :username")
+    boolean existsByUsername(@Param("username") String normalizedUsername);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where lower(u.email) = lower(:email)")
     Optional<User> findLockedByEmail(@Param("email") String email);
 

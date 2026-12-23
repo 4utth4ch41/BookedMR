@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.bookedmr.backend.audit.enums.AuditOutcome;
 import com.bookedmr.backend.auth.entity.UserLoginSecurity;
 import com.bookedmr.backend.auth.repository.UserLoginSecurityRepository;
+import com.bookedmr.backend.user.Username;
 import com.bookedmr.backend.user.entity.User;
 import com.bookedmr.backend.user.enums.UserStatus;
 import com.bookedmr.backend.user.repository.UserRepository;
@@ -32,12 +33,13 @@ class LoginCredentials {
 
     // The caller owns the transaction, including session creation or the failed attempt.
     @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = AuthFailure.class)
-    public User verify(String email, String password) {
-        User user = email == null ? null : users.findLockedByEmail(email.strip()).orElse(null);
+    public User verify(String username, String password) {
+        User user = lookup(username);
         Long id = user == null ? null : user.getId();
         UserLoginSecurity state = id == null ? null : security.findLockedByUserId(id).orElse(null);
         boolean eligible = state != null && user.getStatus() == UserStatus.ACTIVE && !state.isLocked();
-        boolean matches = auth.encoder.matches(password, eligible ? user.getPasswordHash() : dummyHash);
+        boolean matches = auth.encoder.matches(password == null ? "" : password,
+                eligible ? user.getPasswordHash() : dummyHash) && password != null;
         if (!eligible || !matches) {
             if (eligible) {
                 Instant now = auth.now();
@@ -53,5 +55,15 @@ class LoginCredentials {
         state.recordSuccessfulLogin();
         auth.audit(id, "LOGIN", id, AuditOutcome.SUCCESS);
         return user;
+    }
+
+    private User lookup(String username) {
+        String normalized;
+        try {
+            normalized = Username.normalize(username);
+        } catch (IllegalArgumentException invalid) {
+            return null; // Use the same dummy verification and generic denial as unknown users.
+        }
+        return users.findLockedByUsername(normalized).orElse(null);
     }
 }

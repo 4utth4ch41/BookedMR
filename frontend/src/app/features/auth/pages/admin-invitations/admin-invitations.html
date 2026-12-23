@@ -1,12 +1,465 @@
-<section class="rounded-panel border border-border
-                bg-surface p-6 shadow-panel sm:p-8">
+<section class="mx-auto max-w-6xl">
 
-  <h1 class="text-2xl font-bold text-text-primary">
-    เชิญผู้ใช้งาน
-  </h1>
+  <!-- Page Heading -->
+  <div class="mb-8">
 
-  <p class="mt-2 text-sm text-text-secondary">
-    หน้าจอนี้อยู่ระหว่างการพัฒนา
-  </p>
+    <p class="mb-3 text-sm text-text-secondary">
+      จัดการผู้ใช้งาน / เชิญผู้ใช้งาน
+    </p>
+
+    <div class="flex items-center gap-3">
+
+      <div class="flex h-12 w-12 shrink-0 items-center
+                  justify-center rounded-card
+                  bg-primary-light text-primary">
+        <svg lucideUserPlus
+             class="h-6 w-6"
+             aria-hidden="true"></svg>
+      </div>
+
+      <div>
+        <h1 class="text-2xl font-bold text-text-primary">
+          เชิญผู้ใช้งานใหม่
+        </h1>
+
+        <p class="mt-1 text-sm text-text-secondary">
+          เพิ่มบัญชีผู้ใช้งานเข้าสู่ระบบจองห้องประชุมขององค์กร
+        </p>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Two-Column Layout -->
+  <div class="grid items-start gap-6
+              lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+
+    <!-- Invitation Form Card -->
+    <div class="rounded-panel border border-border
+                bg-surface p-5 shadow-card sm:p-7">
+
+      <div class="mb-7">
+        <h2 class="text-lg font-semibold text-text-primary">
+          ข้อมูลผู้ใช้งาน
+        </h2>
+
+        <p class="mt-1 text-sm text-text-secondary">
+          กรอกข้อมูลสำหรับสร้างบัญชีและส่งคำเชิญ
+        </p>
+      </div>
+
+      <form [formGroup]="invitationForm"
+            (ngSubmit)="onSubmit()"
+            (input)="preview.set(null)"
+            (change)="preview.set(null)"
+            class="space-y-6"
+            novalidate>
+
+        <!-- First Name & Last Name -->
+        <div class="grid gap-5 sm:grid-cols-2">
+
+          @for (field of [
+            { key: 'firstName', label: 'ชื่อ' },
+            { key: 'lastName', label: 'นามสกุล' }
+          ]; track field.key) {
+
+            @let control = invitationForm.get(field.key);
+            @let invalid = control?.touched && control?.invalid;
+
+            <div>
+              <label [for]="field.key"
+                     class="mb-2 block text-sm font-medium">
+                {{ field.label }}
+                <span class="text-danger">*</span>
+              </label>
+
+              <input [id]="field.key"
+                     [formControlName]="field.key"
+                     type="text"
+                     [placeholder]="'กรอก' + field.label"
+                     [attr.autocomplete]="field.key === 'firstName'
+                       ? 'given-name' : 'family-name'"
+                     [attr.aria-invalid]="invalid ? 'true' : null"
+                     [attr.aria-describedby]="invalid
+                       ? field.key + '-error' : null"
+                     [class.border-danger]="invalid"
+                     class="h-12 w-full rounded-control
+                            border border-border bg-surface px-4
+                            text-sm outline-none transition-colors
+                            placeholder:text-disabled
+                            focus:border-primary
+                            focus:ring-2 focus:ring-primary/15"
+                     required />
+
+              @if (invalid) {
+                <p [id]="field.key + '-error'"
+                   class="mt-2 text-xs text-danger">
+
+                  @if (control?.hasError('required')) {
+                    กรุณากรอก{{ field.label }}
+                  } @else {
+                    {{ field.label }}ต้องไม่เกิน 100 ตัวอักษร
+                  }
+
+                </p>
+              }
+
+            </div>
+
+          }
+
+        </div>
+
+        <!-- Username -->
+        <div>
+
+          @let usernameControl = invitationForm.controls.username;
+          @let usernameInvalid = usernameControl.touched && usernameControl.invalid;
+
+          <label for="invitation-username"
+                 class="mb-2 block text-sm font-medium">
+            ชื่อผู้ใช้
+            <span class="text-danger">*</span>
+          </label>
+
+          <input id="invitation-username"
+                 formControlName="username"
+                 type="text"
+                 autocapitalize="none"
+                 spellcheck="false"
+                 autocomplete="off"
+                 placeholder="เช่น employee.01"
+                 [attr.aria-invalid]="usernameInvalid ? 'true' : null"
+                 [attr.aria-describedby]="usernameInvalid
+                   ? 'invitation-username-error' : null"
+                 [class.border-danger]="usernameInvalid"
+                 class="h-12 w-full rounded-control
+                        border border-border bg-surface px-4
+                        text-sm outline-none transition-colors
+                        placeholder:text-disabled
+                        focus:border-primary
+                        focus:ring-2 focus:ring-primary/15"
+                 required />
+
+          @if (usernameInvalid) {
+            <p id="invitation-username-error"
+               class="mt-2 text-xs text-danger">
+
+              @if (usernameControl.hasError('required')) {
+                กรุณากรอกชื่อผู้ใช้
+              } @else {
+                ชื่อผู้ใช้ต้องมี 3–30 ตัวอักษร ใช้ A–Z, a–z, 0–9 หรือ . _ - เท่านั้น
+              }
+
+            </p>
+          }
+
+        </div>
+
+        <!-- Email -->
+        <div>
+
+          @let emailControl = invitationForm.controls.email;
+          @let emailInvalid = emailControl.touched && emailControl.invalid;
+
+          <label for="invitation-email"
+                 class="mb-2 block text-sm font-medium">
+            อีเมลองค์กร
+            <span class="text-danger">*</span>
+          </label>
+
+          <input id="invitation-email"
+                 formControlName="email"
+                 type="email"
+                 autocomplete="email"
+                 placeholder="name@company.com"
+                 [attr.aria-invalid]="emailInvalid ? 'true' : null"
+                 [attr.aria-describedby]="emailInvalid
+                   ? 'invitation-email-error' : null"
+                 [class.border-danger]="emailInvalid"
+                 class="h-12 w-full rounded-control
+                        border border-border bg-surface px-4
+                        text-sm outline-none transition-colors
+                        placeholder:text-disabled
+                        focus:border-primary
+                        focus:ring-2 focus:ring-primary/15"
+                 required />
+
+          @if (emailInvalid) {
+            <p id="invitation-email-error"
+               class="mt-2 text-xs text-danger">
+
+              @if (emailControl.hasError('required')) {
+                กรุณากรอกอีเมลองค์กร
+              } @else if (emailControl.hasError('maxlength')) {
+                อีเมลต้องไม่เกิน 254 ตัวอักษร
+              } @else {
+                กรุณากรอกอีเมลให้ถูกต้อง
+              }
+
+            </p>
+          }
+
+        </div>
+
+        <!-- User Role -->
+        <div>
+
+          <label for="invitation-role"
+                 class="mb-2 block text-sm font-medium">
+            สิทธิ์ผู้ใช้งาน
+            <span class="text-danger">*</span>
+          </label>
+
+          <select id="invitation-role"
+                  formControlName="role"
+                  [attr.aria-invalid]="invitationForm.controls.role.invalid
+                    ? 'true' : null"
+                  [attr.aria-describedby]="invitationForm.controls.role.invalid
+                    ? 'invitation-role-error' : null"
+                  class="h-12 w-full rounded-control
+                         border border-border bg-surface px-4
+                         text-sm outline-none transition-colors
+                         focus:border-primary
+                         focus:ring-2 focus:ring-primary/15"
+                  required>
+
+            <option value="EMPLOYEE">
+              พนักงาน (Employee)
+            </option>
+
+            <option value="ADMIN">
+              ผู้ดูแลระบบ (Admin)
+            </option>
+
+          </select>
+
+          @if (invitationForm.controls.role.invalid) {
+            <p id="invitation-role-error"
+               class="mt-2 text-xs text-danger">
+              กรุณาเลือกสิทธิ์ผู้ใช้งานให้ถูกต้อง
+            </p>
+          }
+
+        </div>
+
+        <!-- Admin Role Warning -->
+        @if (invitationForm.controls.role.value === 'ADMIN') {
+
+          <div role="status"
+               class="flex items-start gap-3 rounded-card
+                      border border-warning/20
+                      bg-warning-light p-4 text-warning">
+
+            <svg lucideShieldAlert
+                 class="mt-0.5 h-5 w-5 shrink-0"
+                 aria-hidden="true"></svg>
+
+            <div>
+              <p class="text-sm font-semibold">
+                กำหนดสิทธิ์ผู้ดูแลระบบ
+              </p>
+
+              <p class="mt-1 text-xs leading-relaxed">
+                บัญชีนี้จะได้รับสิทธิ์จัดการระบบ
+                กรุณาตรวจสอบข้อมูลก่อนส่งคำเชิญ
+              </p>
+            </div>
+
+          </div>
+
+        }
+
+        <!-- Form Actions -->
+        <div class="flex flex-col-reverse gap-3
+                    border-t border-border pt-6
+                    sm:flex-row sm:justify-end">
+
+          <button type="button"
+                  (click)="resetForm()"
+                  class="h-11 rounded-control
+                         border border-border px-5
+                         text-sm font-medium text-text-secondary
+                         transition-colors hover:bg-background">
+            ล้างข้อมูล
+          </button>
+
+          <button type="submit"
+                  class="flex h-11 items-center justify-center
+                         gap-2 rounded-control bg-primary px-6
+                         text-sm font-semibold text-white
+                         transition-colors hover:bg-primary-hover">
+
+            <svg lucideUserPlus
+                 class="h-4 w-4"
+                 aria-hidden="true"></svg>
+
+            ส่งคำเชิญ
+
+          </button>
+
+        </div>
+
+      </form>
+
+      <!-- Temporary Development Preview -->
+      @if (preview(); as data) {
+
+        <div role="status"
+             class="mt-6 rounded-card border border-primary/20
+                    bg-primary-light p-4">
+
+          <h3 class="text-sm font-semibold text-primary">
+            ตรวจสอบข้อมูลคำเชิญ
+          </h3>
+
+          <dl class="mt-3 space-y-2 break-all text-sm">
+            <div>
+              <dt class="inline font-medium">ชื่อ:</dt>
+              <dd class="inline">
+                {{ data.firstName }} {{ data.lastName }}
+              </dd>
+            </div>
+
+            <div>
+              <dt class="inline font-medium">ชื่อผู้ใช้:</dt>
+              <dd class="inline">{{ data.username }}</dd>
+            </div>
+
+            <div>
+              <dt class="inline font-medium">อีเมล:</dt>
+              <dd class="inline">{{ data.email }}</dd>
+            </div>
+
+            <div>
+              <dt class="inline font-medium">สิทธิ์:</dt>
+              <dd class="inline">{{ data.role }}</dd>
+            </div>
+          </dl>
+
+          <p class="mt-3 text-xs text-text-secondary">
+            ข้อมูลผ่านการตรวจสอบเบื้องต้น
+            ยังไม่ได้สร้างบัญชีหรือส่งอีเมลจริง
+          </p>
+
+        </div>
+
+      }
+
+    </div>
+
+    <!-- Right Column -->
+    <aside class="space-y-6">
+
+      <!-- Guidelines Card -->
+      <div class="rounded-panel border border-border
+                  bg-surface p-5 shadow-card">
+
+        <div class="mb-5 flex items-center gap-3">
+
+          <div class="flex h-10 w-10 items-center
+                      justify-center rounded-control
+                      bg-primary-light text-primary">
+
+            <svg lucideInfo
+                 class="h-5 w-5"
+                 aria-hidden="true"></svg>
+
+          </div>
+
+          <h2 class="font-semibold text-text-primary">
+            คำแนะนำ
+          </h2>
+
+        </div>
+
+        <ul class="space-y-4 text-sm
+                   leading-relaxed text-text-secondary">
+
+          <li class="flex items-start gap-3">
+            <span class="mt-2 h-1.5 w-1.5 shrink-0
+                         rounded-full bg-primary"></span>
+            ใช้อีเมลขององค์กรเท่านั้น
+            และต้องไม่ซ้ำกับบัญชีเดิม
+          </li>
+
+          <li class="flex items-start gap-3">
+            <span class="mt-2 h-1.5 w-1.5 shrink-0
+                         rounded-full bg-primary"></span>
+            ลิงก์เปิดใช้งานบัญชีมีอายุ 24 ชั่วโมง
+            และสามารถใช้ได้เพียงครั้งเดียว
+          </li>
+
+          <li class="flex items-start gap-3">
+            <span class="mt-2 h-1.5 w-1.5 shrink-0
+                         rounded-full bg-primary"></span>
+            ผู้ใช้งานต้องตั้งรหัสผ่านด้วยตนเอง
+            ผ่านลิงก์ที่ได้รับทางอีเมล
+          </li>
+
+        </ul>
+
+      </div>
+
+      <!-- Role Information Card -->
+      <div class="rounded-panel border border-border
+                  bg-surface p-5 shadow-card">
+
+        <div class="mb-5 flex items-center gap-3">
+
+          <div class="flex h-10 w-10 items-center
+                      justify-center rounded-control
+                      bg-primary-light text-primary">
+
+            <svg lucideShieldCheck
+                 class="h-5 w-5"
+                 aria-hidden="true"></svg>
+
+          </div>
+
+          <h2 class="font-semibold text-text-primary">
+            สิทธิ์ผู้ใช้งาน
+          </h2>
+
+        </div>
+
+        <div class="space-y-4">
+
+          <div>
+            <span class="inline-flex rounded-control
+                         bg-primary-light px-3 py-1
+                         text-xs font-semibold text-primary">
+              Employee
+            </span>
+
+            <p class="mt-2 text-sm leading-relaxed
+                      text-text-secondary">
+              จองห้องประชุมและจัดการการจองของตนเอง
+            </p>
+          </div>
+
+          <div class="border-t border-border pt-4">
+
+            <span class="inline-flex rounded-control
+                         bg-background px-3 py-1
+                         text-xs font-semibold text-text-primary">
+              Admin
+            </span>
+
+            <p class="mt-2 text-sm leading-relaxed
+                      text-text-secondary">
+              จัดการระบบและข้อมูลผู้ใช้งาน
+            </p>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </aside>
+
+  </div>
 
 </section>

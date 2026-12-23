@@ -7,11 +7,11 @@ import com.bookedmr.backend.user.enums.UserRole;
 public final class AuthDtos {
     private AuthDtos() {}
 
-    public record Invitation(String email, String firstName, String lastName, UserRole role) {
+    public record Invitation(String username, String email, String firstName, String lastName, UserRole role) {
         @Override public String toString() { return "Invitation[redacted]"; }
     }
     public record UserId(long userId) {}
-    public record Login(String email, String password) {
+    public record Login(String username, String password) {
         @Override public String toString() { return "Login[redacted]"; }
     }
     public record TokenPassword(String token, String password) {

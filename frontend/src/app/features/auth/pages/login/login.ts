@@ -18,7 +18,7 @@ import {
 } from '@angular/router';
 
 import {
-  LucideMail,
+  LucideUser,
   LucideLockKeyhole,
   LucideEye,
   LucideEyeOff,
@@ -31,6 +31,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DestroyRef } from '@angular/core';
 import { concatMap, finalize } from 'rxjs';
 
+import { usernameValidators } from '../../../../core/auth/username.validators';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { getAuthErrorMessage } from '../../../../core/auth/auth-error';
 
@@ -39,7 +40,7 @@ import { getAuthErrorMessage } from '../../../../core/auth/auth-error';
   imports: [
     ReactiveFormsModule,
     RouterLink,
-    LucideMail,
+    LucideUser,
     LucideLockKeyhole,
     LucideEye,
     LucideEyeOff,
@@ -64,14 +65,7 @@ export class Login {
   protected readonly errorMessage = signal('');
 
   protected readonly loginForm = this.fb.nonNullable.group({
-    email: [
-      '',
-      [
-        Validators.required,
-        Validators.email,
-        Validators.maxLength(254),
-      ],
-    ],
+    username: ['', usernameValidators],
     password: [
       '',
       Validators.required,

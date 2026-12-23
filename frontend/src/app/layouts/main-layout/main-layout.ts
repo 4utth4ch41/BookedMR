@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
+  inject,
   signal,
 } from '@angular/core';
 
@@ -15,6 +17,8 @@ import {
   LucideMenu,
   LucideX,
 } from '@lucide/angular';
+
+import { AuthStateService } from '../../core/auth/auth-state.service';
 
 @Component({
   selector: 'app-main-layout',
@@ -31,13 +35,25 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MainLayout {
+  private readonly authState = inject(AuthStateService);
   readonly mobileMenuOpen = signal(false);
 
-  readonly navigationItems = [
-    { label: 'หน้าแรก', path: '/home' },
-    { label: 'ตารางการจอง', path: '/schedule' },
-    { label: 'การจองของฉัน', path: '/my-bookings' },
-  ] as const;
+  readonly navigationItems = computed(() => {
+    const items = [
+      { label: 'หน้าแรก', path: '/home' },
+      { label: 'ตารางการจอง', path: '/schedule' },
+      { label: 'การจองของฉัน', path: '/my-bookings' },
+    ];
+
+    if (this.authState.isAdmin()) {
+      items.push({
+        label: 'เชิญผู้ใช้งาน',
+        path: '/admin/invitations',
+      });
+    }
+
+    return items;
+  });
 
   toggleMobileMenu(): void {
     this.mobileMenuOpen.update(open => !open);

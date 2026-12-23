@@ -37,7 +37,7 @@ export class AuthApiService {
   login(request: LoginRequest, lockHeld = false) {
     return this.http.post<AuthResponse>(
       `${this.baseUrl}/login`,
-      request,
+      { username: request.username, password: request.password },
       this.requestOptions(lockHeld),
     );
   }
