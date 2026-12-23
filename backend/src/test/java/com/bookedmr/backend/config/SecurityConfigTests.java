@@ -11,18 +11,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
+
+import static org.mockito.Mockito.*;
+
+import com.bookedmr.backend.auth.entity.AuthSession;
+import com.bookedmr.backend.auth.repository.AuthSessionRepository;
+import com.bookedmr.backend.auth.security.AccessTokens;
+import com.bookedmr.backend.user.enums.UserRole;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -40,17 +48,24 @@ import jakarta.servlet.DispatcherType;
 @SpringJUnitWebConfig(SecurityConfigTests.TestConfig.class)
 class SecurityConfigTests {
 
-    private static final String CREDENTIAL = UUID.randomUUID().toString();
+    @Autowired private AccessTokens tokens;
+    @Autowired private AuthSessionRepository sessions;
 
-    @Configuration
+    @TestConfiguration
     @EnableWebMvc
     @Import({SecurityConfig.class, HealthController.class, ProbeController.class})
     static class TestConfig {
 
         @Bean
-        InMemoryUserDetailsManager users(PasswordEncoder encoder) {
-            return new InMemoryUserDetailsManager(User.withUsername("probe")
-                    .password(encoder.encode(CREDENTIAL)).roles("USER").build());
+        AuthSessionRepository sessions() {
+            return mock(AuthSessionRepository.class);
+        }
+
+        @Bean
+        AccessTokens tokens(AuthSessionRepository sessions) {
+            byte[] key = new byte[32];
+            new java.security.SecureRandom().nextBytes(key);
+            return new AccessTokens(java.util.Base64.getEncoder().encodeToString(key), Clock.systemUTC(), sessions);
         }
     }
 
@@ -89,15 +104,15 @@ class SecurityConfigTests {
     }
 
     @Test
-    void anonymousRequestGetsJsonAndBasicChallenge() throws Exception {
+    void anonymousRequestGetsJsonAndBearerChallenge() throws Exception {
         expectChallenge(mvc.perform(get("/protected")));
     }
 
     @Test
-    void ajaxGetsJsonWithoutBrowserChallenge() throws Exception {
+    void ajaxGetsJsonAndBearerChallenge() throws Exception {
         mvc.perform(get("/protected").header("X-Requested-With", "XMLHttpRequest"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                 .andExpect(content().string("{\"error\":\"UNAUTHORIZED\"}"));
     }
 
@@ -107,9 +122,39 @@ class SecurityConfigTests {
     }
 
     @Test
-    void validBasicCredentialsReachProtectedEndpoint() throws Exception {
-        mvc.perform(get("/protected").with(httpBasic("probe", CREDENTIAL)))
+    void validBearerCredentialsReachProtectedEndpoint() throws Exception {
+        String jwt = accessToken();
+        mvc.perform(get("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
                 .andExpect(status().isOk()).andExpect(content().string("ok"));
+    }
+
+    private String accessToken() {
+        var session = new AuthSession(1L, java.time.Instant.now());
+        UUID sid = UUID.randomUUID();
+        ReflectionTestUtils.setField(session, "id", sid);
+        when(sessions.liveRole(eq(sid), eq(1L), any(), any())).thenReturn(Optional.of(UserRole.EMPLOYEE));
+        return tokens.issue(session).getTokenValue();
+    }
+
+    @Test
+    void bearerRequiresCsrfAndLiveSession() throws Exception {
+        String jwt = accessToken();
+        expectForbidden(mvc.perform(post("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)));
+        mvc.perform(post("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt).with(csrf()))
+                .andExpect(status().isOk());
+        reset(sessions);
+        expectChallenge(mvc.perform(get("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)));
+    }
+
+    @Test
+    void malformedBearerIsRejected() throws Exception {
+        expectChallenge(mvc.perform(get("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer invalid")));
+    }
+
+    @Test
+    void employeeCannotAccessAdminRoutes() throws Exception {
+        expectForbidden(mvc.perform(post("/api/auth/admin/invitations").with(csrf())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken())));
     }
 
     @Test
@@ -135,7 +180,7 @@ class SecurityConfigTests {
 
     private static void expectChallenge(ResultActions result) throws Exception {
         result.andExpect(status().isUnauthorized())
-                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"Realm\""))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().string("{\"error\":\"UNAUTHORIZED\"}"));
     }

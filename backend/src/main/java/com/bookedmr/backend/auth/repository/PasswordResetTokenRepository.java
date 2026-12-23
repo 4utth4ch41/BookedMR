@@ -20,6 +20,10 @@ public interface PasswordResetTokenRepository extends Repository<PasswordResetTo
 
     Optional<PasswordResetToken> findByTokenHash(String tokenHash);
 
+    // Read only the owner ID before locking the user. Never cache stale token state.
+    @Query("select t.userId from PasswordResetToken t where t.tokenHash = :hash")
+    Optional<Long> findOwnerId(@Param("hash") String hash);
+
     @Transactional(propagation = Propagation.MANDATORY)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<PasswordResetToken> findLockedByTokenHash(String tokenHash);

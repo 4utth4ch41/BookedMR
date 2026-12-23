@@ -4,17 +4,22 @@ Last updated: 2026-12-23
 
 ## Current Focus
 
-M01 Authentication progress is 6/16 tasks complete (37.5%).
-AUTH-06 First Admin Seeding is complete. Next is AUTH-07 Invitation &
-Account Activation.
+M01 Authentication backend is complete at 16/16 (100%). The next Hybrid
+step is the user-led Angular frontend for M01. Use the
+[authentication API contract](M01_AUTH_API.md) for integration.
+M02–M08 remain outside this checkpoint.
 
 ## Git Checkpoint
+
+The M01 backend completion branch `feature/m01-auth-completion` starts
+at the verified AUTH-06 checkpoint `acf3253`. The final local checkpoint
+includes AUTH-07–16, API documentation and tests. No push is planned.
 
 AUTH-05 was committed and merged into `main`. At the verified implementation
 checkpoint `8c8307e`, `main` and `feature/auth-security` matched (0/0).
 The AUTH-05 documentation checkpoint `73a0797` was the baseline for
 `feature/auth-bootstrap`. AUTH-06 implementation checkpoint `cb105c1`
-precedes this final documentation checkpoint.
+preceded the AUTH-06 documentation checkpoint.
 
 ## Project Baseline
 
@@ -32,16 +37,16 @@ precedes this final documentation checkpoint.
 | AUTH-04 | Repository Layer | PASS (`4c9f230`) |
 | AUTH-05 | Security Foundation | PASS (`8c8307e`) |
 | AUTH-06 | First Admin Seeding | PASS |
-| AUTH-07 | Account Invitation & Activation | NEXT |
-| AUTH-08 | Login & Account Lock | PENDING |
-| AUTH-09 | JWT Access Token | PENDING |
-| AUTH-10 | Session & Refresh Token | PENDING |
-| AUTH-11 | Logout & Revocation | PENDING |
-| AUTH-12 | Forgot & Reset Password | PENDING |
-| AUTH-13 | Change Password | PENDING |
-| AUTH-14 | Admin Unlock | PENDING |
-| AUTH-15 | Integration Testing | PENDING |
-| AUTH-16 | Git Checkpoint | PENDING |
+| AUTH-07 | Account Invitation & Activation | PASS |
+| AUTH-08 | Login & Account Lock | PASS |
+| AUTH-09 | JWT Access Token | PASS |
+| AUTH-10 | Session & Refresh Token | PASS |
+| AUTH-11 | Logout & Revocation | PASS |
+| AUTH-12 | Forgot & Reset Password | PASS |
+| AUTH-13 | Change Password | PASS |
+| AUTH-14 | Admin Unlock | PASS |
+| AUTH-15 | Integration Testing | PASS |
+| AUTH-16 | Git Checkpoint | PASS |
 
 ## Completed Entities
 
@@ -64,7 +69,7 @@ precedes this final documentation checkpoint.
 ## AUTH-05 Security Foundation
 
 The backend uses Argon2id for password hashing and a secure random token
-generator with SHA-256 hashing. HTTP Basic is temporary. CSRF protection
+generator with SHA-256 hashing. AUTH-09 replaced temporary HTTP Basic. CSRF protection
 remains enabled. Security failures return minimal JSON for HTTP 401 and 403.
 See [M01 password rules](BUSINESS_RULES.md#password) for D07 and D08.
 
@@ -211,11 +216,55 @@ The ignored launcher was corrected to `set -eu` and checked with `bash -n`.
 Provisioning and the 136 previously passing tests were not rerun.
 Production credential provisioning requires separate approval.
 
+## AUTH-07–16 backend verification
+
+- Invitations, resend, activation, login, persistent failed attempts and
+  locking use transactional services. Token flows lock the user before
+  reading mutable token state and flush revocations before replacements.
+- Signed JWTs use a live role and session check. Refresh rotation retains
+  used tokens. Reuse revokes the affected session. Logout, password reset,
+  password change, login lock and Admin unlock follow the M01 rules.
+- The API uses a masked CSRF header, secure HttpOnly cookies and JSON
+  errors. The former Basic authentication tests now assert Bearer behavior.
+- Final Maven regression on 2026-12-23 passed **160 tests** with zero
+  failures, errors or skips, including real blocklist, Spring context,
+  repository, lifecycle, concurrency, schema, security and isolation checks.
+  Mockito was loaded as a JVM agent for the run.
+- The guarded PostgreSQL runner validated the existing eight migrations.
+  No migration was necessary. No Admin provisioning, development writes
+  or production access occurred. Development remains at V7 and the isolated
+  test database at V8. V9 remains available for the next shared migration.
+- The HTTP test uses MockMvc with actual security filters, JPA and PostgreSQL.
+  It checks invitations and rate limits, activation, single-use tokens,
+  login, two sessions, refresh replay, logout, lock, recovery, unlock,
+  password change, revocation and audit. It flushes and clears persistence
+  state between requests inside a rollback-only fixture. It explicitly
+  invokes mock delivery callbacks to avoid committing a fixture.
+- Two PostgreSQL transactions contended on the same recovery account.
+  The second reached the expected lock timeout (SQLSTATE 55P03). Both
+  rolled back and no reset token remained. Load testing remains pending.
+  Actual external delivery was not exercised.
+
+For the full suite, start in `backend/` with the verified V8 test database,
+the original private V8 file, the test credential described above and the
+approved local blocklist. The schema regression expects the original
+isolated seed fixture. Do not point this command at another environment.
+
+```sh
+TEST_DB_URL=jdbc:postgresql://127.0.0.1:5432/bookedmr_test_db \
+TEST_DB_USERNAME=bookedmr_test_app \
+BOOKEDMR_SECURITY_PASSWORD_BLOCKLIST="$HOME/BookedMR-security/password-blocklist.txt" \
+./mvnw -DargLine="-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.jar" \
+  -Dtest='*Tests,LocalPasswordBlocklistSmokeIT,AuthenticationIT,BootstrapSchemaIT' test
+```
+
 ## Known Limitations
 
-- Authentication services and JWT issuance and validation remain pending.
-- Repository persistence, write, constraint enforcement and concurrency
-  tests remain pending on the verified isolated database.
+- No real email provider or production signing key is configured by this
+  change. Provision the external key and approved mail provider before
+  deployment. See the API contract for the required operator configuration.
+- Angular browser behavior, production delivery, production configuration
+  and global or IP rate limits remain pending.
 - Audit JSONB persistence is unverified. Metadata protection is shallow
   and append-only enforcement is incomplete.
 - Mockito dynamic-agent maintenance is pending.

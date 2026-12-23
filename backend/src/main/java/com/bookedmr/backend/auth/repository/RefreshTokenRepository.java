@@ -20,6 +20,9 @@ public interface RefreshTokenRepository extends Repository<RefreshToken, UUID> {
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    @Query("select t.sessionId from RefreshToken t where t.tokenHash = :hash")
+    Optional<UUID> findSessionId(@Param("hash") String hash);
+
     @Transactional(propagation = Propagation.MANDATORY)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<RefreshToken> findLockedByTokenHash(String tokenHash);

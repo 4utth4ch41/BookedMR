@@ -19,6 +19,13 @@ Company approval for production use is pending.
 - Maintain booking history and audit logs.
 - Support desktop, tablet, and mobile devices.
 
+## Hybrid delivery roadmap
+
+Work through M01–M08 one module at a time. Verify the Spring Boot backend
+and publish the API contract first. The user then implements the Angular
+frontend for that module before work moves on to the next module.
+See the [M01 authentication contract](M01_AUTH_API.md).
+
 ## 3. Technology Stack
 
 ### Frontend

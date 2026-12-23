@@ -66,7 +66,9 @@ configuration or permissions.
 - Only Admin can unlock accounts.
 - Successful login resets the failed attempt counter.
 - Admin unlock resets the counter.
-- Locked accounts cannot log in.
+- Locked accounts cannot log in. Locking revokes all existing sessions.
+- ACTIVE accounts may reset passwords while locked. Reset preserves the
+  login lock until an Admin unlocks the account.
 - Login lock is separate from account lifecycle status.
 
 ### Sessions
@@ -74,12 +76,22 @@ configuration or permissions.
 - Maximum session lifetime: 8 hours from login.
 - No sliding session expiration.
 - Access tokens must not outlive their sessions.
-- Refresh token rotation is required.
+- Refresh token rotation is required. Audit reuse of a rotated token
+  and revoke only the associated session.
+- Use an externally provisioned signing key and in-memory Bearer access
+  tokens. Keep refresh credentials in a Secure, HttpOnly, SameSite=Strict
+  cookie and require CSRF protection on every unsafe request.
 - Multiple concurrent device sessions are allowed.
 - Logout revokes only the current session.
 - Password change and reset revoke all sessions.
 - Suspension and deactivation revoke all sessions.
 - Reactivated accounts must log in again.
+
+### Invitation and reset delivery
+
+- Fail closed if the delivery provider is unavailable.
+- Dispatch after commit. Audit delivery failures separately and allow
+  manual resend under the same cooldown and quota.
 
 ### First Admin seeding
 
@@ -390,14 +402,11 @@ Booking statuses:
 - Company email domains and production approval.
 - Invitation and password reset email delivery configuration.
 - Stronger password blocklist coverage and production dataset approval.
-- Password reset eligibility for locked accounts.
-- Effect of login lock on existing sessions.
 - Account activation cancellation rules.
 - Admin email change and verification workflow.
 - Global and IP-based rate limits.
 - Audit retention period and privacy policy.
 - Default behavior when no operating hours exist.
 - Reservation behavior before final booking confirmation.
-- Email delivery failure and retry behavior.
 
 Do not implement unresolved behavior without approval.

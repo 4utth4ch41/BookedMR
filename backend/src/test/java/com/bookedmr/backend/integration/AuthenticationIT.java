@@ -1,0 +1,272 @@
+package com.bookedmr.backend.integration;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+import java.time.Instant;
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.WebApplicationContext;
+
+import com.bookedmr.backend.auth.entity.AuthSession;
+import com.bookedmr.backend.auth.repository.AuthSessionRepository;
+import com.bookedmr.backend.auth.security.AccessTokens;
+import com.bookedmr.backend.auth.service.AuthMail;
+import com.bookedmr.backend.auth.service.PasswordService;
+import com.bookedmr.backend.user.repository.UserRepository;
+
+import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
+import tools.jackson.databind.json.JsonMapper;
+
+@GuardedApplicationTest
+@Import(AuthenticationIT.Delivery.class)
+class AuthenticationIT {
+    private static final String BASE = "/api/auth";
+    private static final String REFRESH = "__Host-bookedmr-refresh";
+    private static final AtomicReference<String> mailbox = new AtomicReference<>();
+
+    private static final AtomicReference<Instant> time = new AtomicReference<>(Instant.now());
+
+    @TestConfiguration
+    static class Delivery {
+        @Bean
+        @Primary
+        Clock clock() {
+            return new Clock() {
+                public Instant instant() { return time.get(); }
+                public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+                public Clock withZone(java.time.ZoneId zone) { return Clock.fixed(instant(), zone); }
+            };
+        }
+
+        @Bean
+        AuthMail mail() {
+            return (purpose, address, token) -> mailbox.set(token);
+        }
+    }
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) {
+        byte[] key = new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        registry.add("bookedmr.security.jwt.key", () -> Base64.getEncoder().encodeToString(key));
+        registry.add("bookedmr.security.email.allowed-domains", () -> "example.org");
+    }
+
+    @Autowired WebApplicationContext context;
+    @Autowired EntityManager em;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired UserRepository users;
+    @Autowired PasswordService passwords;
+    @Autowired AuthSessionRepository sessions;
+    @Autowired AccessTokens access;
+    @Autowired PlatformTransactionManager manager;
+
+    private final JsonMapper json = new JsonMapper();
+    private MockMvc mvc;
+    private Cookie csrf;
+    private String header;
+    private Long adminId;
+
+    @BeforeEach
+    void setup() {
+        time.set(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        mailbox.set(null);
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        adminId = jdbc.queryForObject("select id from public.users where role='ADMIN'", Long.class);
+    }
+
+    private void csrf() throws Exception {
+        var response = mvc.perform(get(BASE + "/csrf").secure(true)).andReturn().getResponse();
+        assertEquals(200, response.getStatus());
+        csrf = response.getCookie("__Host-XSRF-TOKEN");
+        assertNotNull(csrf);
+        assertTrue(csrf.isHttpOnly() && csrf.getSecure());
+        header = json.readTree(response.getContentAsByteArray()).get("token").asString();
+    }
+
+    private MockHttpServletResponse request(String path, String body,
+            String bearer, Cookie refresh, int expected) throws Exception {
+        var request = post(BASE + path).secure(true).cookie(csrf)
+                .header("X-XSRF-TOKEN", header).contentType("application/json").content(body);
+        if (bearer != null) request.header("Authorization", "Bearer " + bearer);
+        if (refresh != null) request.cookie(refresh);
+        var response = mvc.perform(request).andReturn().getResponse();
+        assertEquals(expected, response.getStatus(), path);
+        em.flush();
+        em.clear();
+        return response;
+    }
+
+    private String token(MockHttpServletResponse response) throws Exception {
+        var cookie = response.getCookie(REFRESH);
+        assertNotNull(cookie);
+        assertTrue(cookie.isHttpOnly() && cookie.getSecure());
+        assertEquals("Strict", cookie.getAttribute("SameSite"));
+        var data = json.readTree(response.getContentAsByteArray());
+        assertTrue(data.get("userId").asLong() > 0);
+        assertEquals("EMPLOYEE", data.get("role").asString());
+        assertFalse(data.has("refreshToken"));
+        return data.get("accessToken").asString();
+    }
+
+    // The outer test transaction rolls back. Dispatch only our mock delivery callback
+    // to retrieve the in-memory link without committing fixtures or exposing the token.
+    private String delivered() {
+        var callbacks = TransactionSynchronizationManager.getSynchronizations();
+        callbacks.stream().filter(s -> s.getClass().getName().startsWith("com.bookedmr.backend.auth.service.MailDelivery"))
+                .forEach(s -> s.afterCommit());
+        var value = mailbox.getAndSet(null);
+        assertNotNull(value);
+        return value;
+    }
+
+    @Test
+    @Transactional
+    void completeLifecycleRollsBack() throws Exception {
+        csrf();
+        var adminSession = sessions.save(new AuthSession(adminId, time.get()));
+        em.flush();
+        String admin = access.issue(adminSession).getTokenValue();
+        String email = UUID.randomUUID() + "@example.org";
+        String password = UUID.randomUUID().toString();
+        String invite = """
+                {"email":"%s","firstName":"First","lastName":"Last","role":"EMPLOYEE"}
+                """.formatted(email);
+        request("/admin/invitations", invite.replace("example.org", "sub.example.org"), admin, null, 400);
+        var created = request("/admin/invitations", invite, admin, null, 201);
+        request("/admin/invitations", invite.replace(email, email.toUpperCase(java.util.Locale.ROOT)), admin, null, 409);
+        long id = json.readTree(created.getContentAsByteArray()).get("userId").asLong();
+        request("/admin/invitations/" + id + "/resend", "{}", admin, null, 429);
+        String previous = delivered();
+        for (int i=0; i<5; i++) {
+            time.updateAndGet(t -> t.plusSeconds(60));
+            request("/admin/invitations/" + id + "/resend", "{}", admin, null, 204);
+        }
+        time.updateAndGet(t -> t.plusSeconds(60));
+        request("/admin/invitations/" + id + "/resend", "{}", admin, null, 429);
+        request("/activate", payload(previous, password), null, null, 400);
+        String activation = payload(delivered(), password);
+        request("/activate", activation, null, null, 204);
+        request("/activate", activation, null, null, 400);
+        String login = credentials(email, password);
+        assertEquals(403, mvc.perform(post(BASE + "/login").secure(true).contentType("application/json")
+                .content(login)).andReturn().getResponse().getStatus());
+        var first = request("/login", login, null, null, 200);
+        String jwt = token(first);
+        request("/admin/invitations", invite, jwt, null, 403);
+        var other = request("/login", login, null, null, 200);
+        var rotated = request("/refresh", "{}", null, first.getCookie(REFRESH), 200);
+        String rotatedJwt = token(rotated);
+        request("/refresh", "{}", null, first.getCookie(REFRESH), 401);
+        request("/logout", "{}", rotatedJwt, null, 401);
+        request("/logout", "{}", token(other), null, 204);
+        request("/refresh", "{}", null, other.getCookie(REFRESH), 401);
+        String beforeLock = token(request("/login", login, null, null, 200));
+        for (int i=0; i<5; i++) request("/login", credentials(email, UUID.randomUUID().toString()), null, null, 401);
+        assertEquals(5, jdbc.queryForObject("select failed_attempts from user_login_security where user_id=?", Integer.class, id));
+        request("/logout", "{}", beforeLock, null, 401);
+        String forgot = "{\"email\":\"" + email + "\"}";
+        request("/forgot-password", forgot, null, null, 202);
+        String replacement = UUID.randomUUID().toString();
+        String reset = payload(delivered(), replacement);
+        request("/forgot-password", forgot, null, null, 202);
+        request("/reset-password", reset, null, null, 204);
+        request("/reset-password", reset, null, null, 400);
+        String next = credentials(email, replacement);
+        request("/login", next, null, null, 401);
+        request("/admin/users/" + id + "/unlock", "{}", admin, null, 204);
+        var device = request("/login", next, null, null, 200);
+        var second = request("/login", next, null, null, 200);
+        String changed = UUID.randomUUID().toString();
+        request("/change-password", "{\"currentPassword\":\"" + replacement + "\",\"password\":\"" + changed + "\"}",
+                token(second), null, 204);
+        request("/refresh", "{}", null, device.getCookie(REFRESH), 401);
+        var beforeReset = request("/login", credentials(email, changed), null, null, 200);
+        time.updateAndGet(t -> t.plusSeconds(60));
+        request("/forgot-password", forgot, null, null, 202);
+        String finalPassword = UUID.randomUUID().toString();
+        request("/reset-password", payload(delivered(), finalPassword), null, null, 204);
+        request("/refresh", "{}", null, beforeReset.getCookie(REFRESH), 401);
+        request("/login", credentials(email, finalPassword), null, null, 200);
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from audit_logs where event_type='REFRESH_REUSE'
+                and entity_id=? and outcome='DENIED' and metadata is null
+                """, Integer.class, Long.toString(id)));
+    }
+
+    private static String payload(String token, String password) {
+        return "{\"token\":\"" + token + "\",\"password\":\"" + password + "\"}";
+    }
+
+    private static String credentials(String email, String password) {
+        return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+    }
+
+    @Test
+    void concurrentPasswordRequestsSerializeOnSameUser() throws Exception {
+        var tx = new TransactionTemplate(manager);
+        var locked = new CompletableFuture<String>();
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var owner = pool.submit(() -> tx.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                String email = users.findById(adminId).orElseThrow().getEmail();
+                passwords.forgot(email);
+                em.flush();
+                locked.complete(email);
+                try {
+                    assertTrue(release.await(15, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    throw new IllegalStateException(interrupted);
+                }
+            }));
+            try {
+                String address = locked.get(5, TimeUnit.SECONDS);
+                var contender = pool.submit(() -> tx.executeWithoutResult(status -> {
+                    status.setRollbackOnly();
+                    jdbc.execute("SET LOCAL lock_timeout = '350ms'");
+                    passwords.forgot(address);
+                }));
+                var error = assertThrows(ExecutionException.class, () -> contender.get(5, TimeUnit.SECONDS));
+                Throwable cause = error;
+                while (cause.getCause() != null) cause = cause.getCause();
+                assertTrue(cause instanceof java.sql.SQLException e && "55P03".equals(e.getSQLState()));
+            } finally {
+                release.countDown();
+            }
+            owner.get(5, TimeUnit.SECONDS);
+            tx.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                assertTrue(users.findLockedById(adminId).isPresent());
+                assertEquals(0, jdbc.queryForObject("select count(*) from password_reset_tokens where user_id=?",
+                        Integer.class, adminId));
+                assertNull(mailbox.get());
+            });
+        }
+    }
+}

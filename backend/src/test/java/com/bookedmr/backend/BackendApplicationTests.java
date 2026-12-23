@@ -1,9 +1,9 @@
 package com.bookedmr.backend;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.bookedmr.backend.integration.GuardedApplicationTest;
 
-@SpringBootTest
+@GuardedApplicationTest
 class BackendApplicationTests {
 
 	@Test

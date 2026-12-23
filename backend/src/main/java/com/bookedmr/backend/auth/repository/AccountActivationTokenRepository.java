@@ -20,6 +20,10 @@ public interface AccountActivationTokenRepository extends Repository<AccountActi
 
     Optional<AccountActivationToken> findByTokenHash(String tokenHash);
 
+    // Read only the owner ID before locking the user. Never cache stale token state.
+    @Query("select t.userId from AccountActivationToken t where t.tokenHash = :hash")
+    Optional<Long> findOwnerId(@Param("hash") String hash);
+
     @Transactional(propagation = Propagation.MANDATORY)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AccountActivationToken> findLockedByTokenHash(String tokenHash);

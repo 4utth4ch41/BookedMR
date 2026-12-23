@@ -8,12 +8,12 @@ import java.util.regex.Pattern;
 import jakarta.validation.Validation;
 import jakarta.validation.constraints.Email;
 
-final class EmailPolicy {
+public final class EmailPolicy {
     private static final String LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
     private static final Pattern DOMAIN = Pattern.compile(LABEL + "(?:\\." + LABEL + ")*");
     private final Set<String> domains = new HashSet<>();
 
-    EmailPolicy(String configured) {
+    public EmailPolicy(String configured) {
         if (configured == null) {
             throw new IllegalArgumentException();
         }
@@ -28,7 +28,7 @@ final class EmailPolicy {
 
     private record Address(@Email String value) {}
 
-    String validate(String input) {
+    public String validate(String input) {
         if (input == null) {
             throw new IllegalArgumentException();
         }

@@ -19,6 +19,11 @@ public interface UserRepository extends Repository<User, Long> {
 
     User save(User entity);
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where lower(u.email) = lower(:email)")
+    Optional<User> findLockedByEmail(@Param("email") String email);
+
     Optional<User> findById(Long id);
 
     @Transactional(propagation = Propagation.MANDATORY)
