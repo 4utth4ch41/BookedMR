@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { adminGuard, authGuard, guestGuard } from './core/guards/auth.guards';
 
 export const routes: Routes = [
   {
@@ -17,6 +18,8 @@ export const routes: Routes = [
     children: [
       {
         path: 'login',
+        canActivate: [guestGuard],
+        runGuardsAndResolvers: 'always',
         title: 'เข้าสู่ระบบ | BookedMR',
         loadComponent: () =>
           import('./features/auth/pages/login/login')
@@ -47,9 +50,9 @@ export const routes: Routes = [
   },
 
   // Main Application Routes
-  // Authentication and role guards will be added in FE-AUTH-07.
   {
     path: '',
+    canActivateChild: [authGuard],
     loadComponent: () =>
       import('./layouts/main-layout/main-layout')
         .then(m => m.MainLayout),
@@ -57,6 +60,7 @@ export const routes: Routes = [
     children: [
       {
         path: 'home',
+        runGuardsAndResolvers: 'always',
         title: 'หน้าแรก | BookedMR',
         loadComponent: () =>
           import('./features/home/pages/home/home')
@@ -64,6 +68,7 @@ export const routes: Routes = [
       },
       {
         path: 'schedule',
+        runGuardsAndResolvers: 'always',
         title: 'ตารางการจอง | BookedMR',
         loadComponent: () =>
           import('./features/availability/pages/schedule/schedule')
@@ -71,6 +76,7 @@ export const routes: Routes = [
       },
       {
         path: 'my-bookings',
+        runGuardsAndResolvers: 'always',
         title: 'การจองของฉัน | BookedMR',
         loadComponent: () =>
           import('./features/booking-management/pages/my-bookings/my-bookings')
@@ -78,6 +84,7 @@ export const routes: Routes = [
       },
       {
         path: 'change-password',
+        runGuardsAndResolvers: 'always',
         title: 'เปลี่ยนรหัสผ่าน | BookedMR',
         loadComponent: () =>
           import('./features/auth/pages/change-password/change-password')
@@ -85,6 +92,8 @@ export const routes: Routes = [
       },
       {
         path: 'admin/invitations',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
         title: 'เชิญผู้ใช้งาน | BookedMR',
         loadComponent: () =>
           import('./features/auth/pages/admin-invitations/admin-invitations')

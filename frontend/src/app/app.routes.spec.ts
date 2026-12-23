@@ -2,8 +2,25 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from './app.routes';
+import { AuthGenerationService } from './core/auth/auth-generation.service';
+import { AuthStateService } from './core/auth/auth-state.service';
+import { UserRole } from './core/auth/models/auth.models';
 
 describe('Application Routing', () => {
+  let currentGeneration: boolean;
+
+  function signIn(role: UserRole) {
+    currentGeneration = true;
+    const now = Date.now();
+    TestBed.inject(AuthStateService).setSession({
+      userId: 1,
+      role,
+      accessToken: 'mock-access-token',
+      expiresAt: new Date(now + 15 * 60000).toISOString(),
+      sessionExpiresAt: new Date(now + 8 * 60 * 60000).toISOString(),
+    });
+  }
+
   beforeAll(async () => {
     await import('./layouts/auth-layout/auth-layout');
     await import('./layouts/main-layout/main-layout');
@@ -11,8 +28,12 @@ describe('Application Routing', () => {
   }, 60000);
 
   beforeEach(async () => {
+    currentGeneration = false;
     await TestBed.configureTestingModule({
-      providers: [provideRouter(routes)],
+      providers: [
+        provideRouter(routes),
+        { provide: AuthGenerationService, useValue: { isCurrent: () => currentGeneration } },
+      ],
     }).compileComponents();
   });
 
@@ -57,6 +78,7 @@ describe('Application Routing', () => {
 
   for (const [url, heading] of mainPages) {
     it(`should render ${url} inside MainLayout`, async () => {
+      signIn('ADMIN');
       const harness = await RouterTestingHarness.create();
 
       await harness.navigateByUrl(url);
@@ -78,6 +100,7 @@ describe('Application Routing', () => {
   });
 
   it('should highlight the active navigation link', async () => {
+    signIn('EMPLOYEE');
     const harness = await RouterTestingHarness.create();
 
     await harness.navigateByUrl('/schedule');
@@ -92,6 +115,7 @@ describe('Application Routing', () => {
   });
 
   it('should navigate and close the mobile menu after selecting a link', async () => {
+    signIn('EMPLOYEE');
     const harness = await RouterTestingHarness.create();
 
     await harness.navigateByUrl('/home');
@@ -122,5 +146,94 @@ describe('Application Routing', () => {
 
     expect(button.getAttribute('aria-expanded'))
       .toBe('false');
+  });
+
+  for (const [url] of mainPages) {
+    it(`redirects guests from ${url} to login with the original destination`, async () => {
+      const harness = await RouterTestingHarness.create(url);
+      const router = TestBed.inject(Router);
+      expect(router.url).toBe('/login?returnUrl=' + encodeURIComponent(url));
+      expect(harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-auth-layout');
+    });
+
+    if (url !== '/admin/invitations') {
+      it(`allows employees to open ${url}`, async () => {
+        signIn('EMPLOYEE');
+        const harness = await RouterTestingHarness.create(url);
+        expect(TestBed.inject(Router).url).toBe(url);
+        expect(harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-main-layout');
+      });
+    }
+  }
+
+  it('redirects an employee from invitations to home without a loop', async () => {
+    signIn('EMPLOYEE');
+    const harness = await RouterTestingHarness.create('/admin/invitations');
+    expect(TestBed.inject(Router).url).toBe('/home');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent)
+      .toContain('ระบบจองห้องประชุม');
+  });
+
+  it('allows admin navigation to the lazy invitations page and preserves its title', async () => {
+    signIn('ADMIN');
+    const harness = await RouterTestingHarness.create('/home');
+    await harness.navigateByUrl('/admin/invitations');
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/admin/invitations');
+    expect(router.routerState.snapshot.root.firstChild?.firstChild?.title)
+      .toBe('เชิญผู้ใช้งาน | BookedMR');
+  });
+
+  for (const role of ['EMPLOYEE', 'ADMIN'] as const) {
+    it(`sends ${role} from login, root and fallback to home`, async () => {
+      signIn(role);
+      const harness = await RouterTestingHarness.create();
+      for (const url of ['/login?returnUrl=%2Fschedule', '/', '/unknown-page']) {
+        await harness.navigateByUrl(url);
+        expect(TestBed.inject(Router).url).toBe('/home');
+      }
+    });
+
+    it(`keeps public account links accessible to ${role}`, async () => {
+      signIn(role);
+      const harness = await RouterTestingHarness.create();
+      for (const url of ['/activate?token=fixture', '/forgot-password', '/reset-password?token=fixture']) {
+        await harness.navigateByUrl(url);
+        expect(TestBed.inject(Router).url).toBe(url);
+        expect(harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-auth-layout');
+      }
+    });
+  }
+
+  it('rechecks generation when only the query changes within a protected page', async () => {
+    signIn('EMPLOYEE');
+    const harness = await RouterTestingHarness.create('/schedule?day=1');
+    currentGeneration = false;
+    await harness.navigateByUrl('/schedule?day=2');
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fschedule%3Fday%3D2');
+  });
+
+  it('redirects an expired admin to login even inside the existing main layout', async () => {
+    signIn('ADMIN');
+    const harness = await RouterTestingHarness.create('/home');
+    vi.spyOn(TestBed.inject(AuthStateService), 'isSessionExpired').mockReturnValue(true);
+    await harness.navigateByUrl('/admin/invitations');
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fadmin%2Finvitations');
+  });
+
+  it('preserves the query and fragment of a safe protected destination', async () => {
+    const url = '/schedule?day=2&floor=3#rooms';
+    await RouterTestingHarness.create(url);
+    const router = TestBed.inject(Router);
+    expect(router.url.split('?')[0]).toBe('/login');
+    expect(router.parseUrl(router.url).queryParamMap.getAll('returnUrl')).toEqual([url]);
+  });
+
+  it('removes malicious and duplicate return targets even on login query changes', async () => {
+    const harness = await RouterTestingHarness.create('/login');
+    for (const query of ['returnUrl=%2F%2Fevil.invalid', 'returnUrl=%2Fhome&returnUrl=%2Fschedule']) {
+      await harness.navigateByUrl('/login?' + query);
+      expect(TestBed.inject(Router).url).toBe('/login');
+    }
   });
 });
