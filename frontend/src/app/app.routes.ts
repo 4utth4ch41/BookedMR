@@ -1,3 +1,101 @@
 import { Routes } from '@angular/router';
 
-export const routes: Routes = [];
+export const routes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    redirectTo: 'login',
+  },
+
+  // Public Authentication Routes
+  {
+    path: '',
+    loadComponent: () =>
+      import('./layouts/auth-layout/auth-layout')
+        .then(m => m.AuthLayout),
+
+    children: [
+      {
+        path: 'login',
+        title: 'เข้าสู่ระบบ | BookedMR',
+        loadComponent: () =>
+          import('./features/auth/pages/login/login')
+            .then(m => m.Login),
+      },
+      {
+        path: 'activate',
+        title: 'เปิดใช้งานบัญชี | BookedMR',
+        loadComponent: () =>
+          import('./features/auth/pages/activate/activate')
+            .then(m => m.Activate),
+      },
+      {
+        path: 'forgot-password',
+        title: 'ลืมรหัสผ่าน | BookedMR',
+        loadComponent: () =>
+          import('./features/auth/pages/forgot-password/forgot-password')
+            .then(m => m.ForgotPassword),
+      },
+      {
+        path: 'reset-password',
+        title: 'ตั้งรหัสผ่านใหม่ | BookedMR',
+        loadComponent: () =>
+          import('./features/auth/pages/reset-password/reset-password')
+            .then(m => m.ResetPassword),
+      },
+    ],
+  },
+
+  // Main Application Routes
+  // Authentication and role guards will be added in FE-AUTH-07.
+  {
+    path: '',
+    loadComponent: () =>
+      import('./layouts/main-layout/main-layout')
+        .then(m => m.MainLayout),
+
+    children: [
+      {
+        path: 'home',
+        title: 'หน้าแรก | BookedMR',
+        loadComponent: () =>
+          import('./features/home/pages/home/home')
+            .then(m => m.Home),
+      },
+      {
+        path: 'schedule',
+        title: 'ตารางการจอง | BookedMR',
+        loadComponent: () =>
+          import('./features/availability/pages/schedule/schedule')
+            .then(m => m.Schedule),
+      },
+      {
+        path: 'my-bookings',
+        title: 'การจองของฉัน | BookedMR',
+        loadComponent: () =>
+          import('./features/booking-management/pages/my-bookings/my-bookings')
+            .then(m => m.MyBookings),
+      },
+      {
+        path: 'change-password',
+        title: 'เปลี่ยนรหัสผ่าน | BookedMR',
+        loadComponent: () =>
+          import('./features/auth/pages/change-password/change-password')
+            .then(m => m.ChangePassword),
+      },
+      {
+        path: 'admin/invitations',
+        title: 'เชิญผู้ใช้งาน | BookedMR',
+        loadComponent: () =>
+          import('./features/auth/pages/admin-invitations/admin-invitations')
+            .then(m => m.AdminInvitations),
+      },
+    ],
+  },
+
+  // Fallback Route
+  {
+    path: '**',
+    redirectTo: 'login',
+  },
+];

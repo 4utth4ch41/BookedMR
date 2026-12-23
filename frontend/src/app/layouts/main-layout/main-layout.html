@@ -1,0 +1,135 @@
+<div class="flex min-h-screen flex-col bg-background">
+
+  <!-- Brand Accent -->
+  <div class="h-1 bg-brand-gradient"></div>
+
+  <!-- Header -->
+  <header class="border-b border-border bg-surface"
+          (keydown.escape)="closeMobileMenu()">
+
+    <div class="mx-auto flex max-w-7xl items-center
+                justify-between gap-4 px-4 py-4
+                sm:px-6 lg:px-8">
+
+      <!-- Brand -->
+      <a routerLink="/home"
+         (click)="closeMobileMenu()"
+         class="flex shrink-0 items-center gap-3">
+
+        <div class="flex h-10 w-10 items-center
+                    justify-center rounded-control
+                    bg-brand-gradient text-white">
+
+          <svg lucideCalendarDays
+               class="h-6 w-6"
+               aria-hidden="true"></svg>
+
+        </div>
+
+        <span class="text-xl font-bold text-text-primary">
+          BookedMR
+        </span>
+
+      </a>
+
+      <!-- Desktop Navigation -->
+      <nav aria-label="เมนูหลัก"
+           class="hidden items-center gap-6 md:flex">
+
+        @for (item of navigationItems; track item.path) {
+          <a [routerLink]="item.path"
+             routerLinkActive="text-primary font-semibold"
+             [routerLinkActiveOptions]="{ exact: true }"
+             ariaCurrentWhenActive="page"
+             class="whitespace-nowrap text-sm
+                    text-text-secondary transition-colors
+                    hover:text-primary">
+
+            {{ item.label }}
+
+          </a>
+        }
+
+      </nav>
+
+      <!-- Organization Label -->
+      <div class="hidden text-sm text-text-secondary lg:block">
+        ระบบภายในองค์กร
+      </div>
+
+      <!-- Mobile Menu Button -->
+      <button type="button"
+              class="flex h-10 w-10 items-center justify-center
+                     rounded-control border border-border
+                     text-text-secondary transition-colors
+                     hover:bg-primary-light hover:text-primary
+                     md:hidden"
+              [attr.aria-expanded]="mobileMenuOpen()"
+              aria-controls="mobile-navigation"
+              [attr.aria-label]="mobileMenuOpen()
+                ? 'ปิดเมนู' : 'เปิดเมนู'"
+              (click)="toggleMobileMenu()">
+
+        @if (mobileMenuOpen()) {
+          <svg lucideX
+               class="h-5 w-5"
+               aria-hidden="true"></svg>
+        } @else {
+          <svg lucideMenu
+               class="h-5 w-5"
+               aria-hidden="true"></svg>
+        }
+
+      </button>
+
+    </div>
+
+    <!-- Mobile Navigation -->
+    <nav id="mobile-navigation"
+         aria-label="เมนูมือถือ"
+         class="border-t border-border px-4 py-3 md:hidden"
+         [class.hidden]="!mobileMenuOpen()">
+
+      @for (item of navigationItems; track item.path) {
+        <a [routerLink]="item.path"
+           routerLinkActive="bg-primary-light text-primary font-semibold"
+           [routerLinkActiveOptions]="{ exact: true }"
+           ariaCurrentWhenActive="page"
+           (click)="closeMobileMenu()"
+           class="block rounded-control px-4 py-3
+                  text-sm text-text-secondary
+                  transition-colors hover:bg-primary-light
+                  hover:text-primary">
+
+          {{ item.label }}
+
+        </a>
+      }
+
+    </nav>
+
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto w-full max-w-7xl flex-1
+               px-4 py-8 sm:px-6 lg:px-8">
+
+    <router-outlet />
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-border
+                 bg-surface px-4 py-5 text-center">
+
+    <p class="text-sm text-text-secondary">
+      BookedMR · Advanced Research Group
+    </p>
+
+    <p class="mt-1 text-xs text-text-secondary">
+      Internal Meeting Room Booking System
+    </p>
+
+  </footer>
+
+</div>

@@ -1,0 +1,67 @@
+<div class="flex min-h-screen flex-col bg-background">
+
+  <!-- Brand Accent -->
+  <div class="h-1 bg-brand-gradient"></div>
+
+  <!-- Header -->
+  <header class="border-b border-border bg-surface">
+
+    <div class="mx-auto flex max-w-7xl items-center
+                justify-between px-4 py-4 sm:px-6 lg:px-8">
+
+      <div class="flex items-center gap-3">
+
+        <div class="flex h-11 w-11 items-center
+                    justify-center rounded-card
+                    bg-brand-gradient text-white">
+
+          <svg lucideCalendarDays
+               class="h-6 w-6"
+               aria-hidden="true"></svg>
+
+        </div>
+
+        <div>
+          <p class="text-xl font-bold text-text-primary">
+            BookedMR
+          </p>
+
+          <p class="text-xs text-text-secondary">
+            Meeting Room Booking System
+          </p>
+        </div>
+
+      </div>
+
+      <span class="hidden text-sm text-text-secondary sm:block">
+        ระบบภายในองค์กร
+      </span>
+
+    </div>
+
+  </header>
+
+  <!-- Authentication Content -->
+  <main class="flex flex-1 items-center justify-center
+               px-4 py-10 sm:px-6">
+
+    <div class="w-full max-w-md">
+      <router-outlet />
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="px-4 py-6 text-center">
+
+    <p class="text-sm font-medium text-text-secondary">
+      BookedMR · Advanced Research Group
+    </p>
+
+    <p class="mt-1 text-xs text-text-secondary">
+      Internal Meeting Room Booking System
+    </p>
+
+  </footer>
+
+</div>
