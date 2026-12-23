@@ -1,5 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
+import { AUTH_LOCK_HELD } from '../interceptors/auth-request.context';
 
 import { API_CONFIG } from '../config/api.config';
 
@@ -21,67 +23,51 @@ export class AuthApiService {
   private readonly baseUrl = API_CONFIG.authUrl;
   private readonly options = { withCredentials: true };
 
-  getCsrfToken() {
-    return this.http.get<CsrfResponse>(
-      `${this.baseUrl}/csrf`,
-      this.options,
-    );
+  private requestOptions(lockHeld = false) {
+    return {
+      withCredentials: true,
+      context: new HttpContext().set(AUTH_LOCK_HELD, lockHeld),
+    };
   }
 
-  login(request: LoginRequest) {
+  getCsrfToken(lockHeld = false) {
+    return this.http.get<CsrfResponse>(`${this.baseUrl}/csrf`, this.requestOptions(lockHeld));
+  }
+
+  login(request: LoginRequest, lockHeld = false) {
     return this.http.post<AuthResponse>(
       `${this.baseUrl}/login`,
       request,
-      this.options,
+      this.requestOptions(lockHeld),
     );
   }
 
-  refresh() {
+  refresh(lockHeld = false) {
     return this.http.post<AuthResponse>(
       `${this.baseUrl}/refresh`,
       null,
-      this.options,
+      this.requestOptions(lockHeld),
     );
   }
 
   logout() {
-    return this.http.post<void>(
-      `${this.baseUrl}/logout`,
-      null,
-      this.options,
-    );
+    return this.http.post<void>(`${this.baseUrl}/logout`, null, this.options);
   }
 
   activate(request: ActivateAccountRequest) {
-    return this.http.post<void>(
-      `${this.baseUrl}/activate`,
-      request,
-      this.options,
-    );
+    return this.http.post<void>(`${this.baseUrl}/activate`, request, this.options);
   }
 
   forgotPassword(request: ForgotPasswordRequest) {
-    return this.http.post<void>(
-      `${this.baseUrl}/forgot-password`,
-      request,
-      this.options,
-    );
+    return this.http.post<void>(`${this.baseUrl}/forgot-password`, request, this.options);
   }
 
   resetPassword(request: ResetPasswordRequest) {
-    return this.http.post<void>(
-      `${this.baseUrl}/reset-password`,
-      request,
-      this.options,
-    );
+    return this.http.post<void>(`${this.baseUrl}/reset-password`, request, this.options);
   }
 
   changePassword(request: ChangePasswordRequest) {
-    return this.http.post<void>(
-      `${this.baseUrl}/change-password`,
-      request,
-      this.options,
-    );
+    return this.http.post<void>(`${this.baseUrl}/change-password`, request, this.options);
   }
 
   inviteUser(request: InvitationRequest) {
@@ -101,10 +87,6 @@ export class AuthApiService {
   }
 
   unlockUser(userId: number) {
-    return this.http.post<void>(
-      `${this.baseUrl}/admin/users/${userId}/unlock`,
-      null,
-      this.options,
-    );
+    return this.http.post<void>(`${this.baseUrl}/admin/users/${userId}/unlock`, null, this.options);
   }
 }

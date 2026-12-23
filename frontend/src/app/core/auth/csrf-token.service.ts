@@ -17,10 +17,10 @@ export class CsrfTokenService {
 
   private readonly token = signal<string | null>(null);
 
-  private pendingRequest: Observable<string> | null = null;
+  private pendingRequest: { request: Observable<string>; lockHeld: boolean } | null = null;
   private generation = 0;
 
-  getToken(): Observable<string> {
+  getToken(lockHeld = false): Observable<string> {
     return defer(() => {
       const existingToken = this.token();
 
@@ -29,12 +29,16 @@ export class CsrfTokenService {
       }
 
       if (this.pendingRequest) {
-        return this.pendingRequest;
+        // A lock owner cannot await a flight that needs the same exclusive lock.
+        if (lockHeld && !this.pendingRequest.lockHeld) {
+          throw new Error('CSRF request waiting for authentication lock');
+        }
+        return this.pendingRequest.request;
       }
 
       const generation = this.generation;
 
-      const request = this.api.getCsrfToken().pipe(
+      const request = this.api.getCsrfToken(lockHeld).pipe(
         map(response => {
           if (
             typeof response.token !== 'string' ||
@@ -51,7 +55,7 @@ export class CsrfTokenService {
           return response.token;
         }),
         finalize(() => {
-          if (this.pendingRequest === request) {
+          if (this.pendingRequest?.request === request) {
             this.pendingRequest = null;
           }
         }),
@@ -61,7 +65,7 @@ export class CsrfTokenService {
         }),
       );
 
-      this.pendingRequest = request;
+      this.pendingRequest = { request, lockHeld };
 
       return request;
     });

@@ -1,16 +1,12 @@
-import {
-  ApplicationConfig,
-  provideBrowserGlobalErrorListeners,
-} from '@angular/core';
+import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 
 import { provideRouter } from '@angular/router';
 
-import {
-  provideHttpClient,
-  withNoXsrfProtection,
-} from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
 
 import { routes } from './app.routes';
+import { authorizationInterceptor } from './core/interceptors/authorization.interceptor';
+import { csrfInterceptor } from './core/interceptors/csrf.interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -18,6 +14,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes),
     provideHttpClient(
       withNoXsrfProtection(),
+      withInterceptors([authorizationInterceptor, csrfInterceptor]),
     ),
   ],
 };
