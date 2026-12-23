@@ -1,20 +1,20 @@
 # BookedMR — Development Status
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Current Focus
 
-M01 Authentication progress is 5/16 tasks complete (31.25%).
-AUTH-06 follows D24. Four of six revised steps are complete.
-AUTH-07 Invitation & Account Activation follows the AUTH-06 checkpoint.
+M01 Authentication progress is 6/16 tasks complete (37.5%).
+AUTH-06 First Admin Seeding is complete. Next is AUTH-07 Invitation &
+Account Activation.
 
 ## Git Checkpoint
 
 AUTH-05 was committed and merged into `main`. At the verified implementation
 checkpoint `8c8307e`, `main` and `feature/auth-security` matched (0/0).
-Local `main` was 4 commits ahead of `origin/main`.
-The AUTH-05 documentation checkpoint `73a0797` is the baseline for
-`feature/auth-bootstrap`.
+The AUTH-05 documentation checkpoint `73a0797` was the baseline for
+`feature/auth-bootstrap`. AUTH-06 implementation checkpoint `cb105c1`
+precedes this final documentation checkpoint.
 
 ## Project Baseline
 
@@ -31,8 +31,8 @@ The AUTH-05 documentation checkpoint `73a0797` is the baseline for
 | AUTH-03 | Entity & Enum Mapping | PASS |
 | AUTH-04 | Repository Layer | PASS (`4c9f230`) |
 | AUTH-05 | Security Foundation | PASS (`8c8307e`) |
-| AUTH-06 | First Admin Seeding | IN PROGRESS |
-| AUTH-07 | Account Invitation & Activation | PENDING |
+| AUTH-06 | First Admin Seeding | PASS |
+| AUTH-07 | Account Invitation & Activation | NEXT |
 | AUTH-08 | Login & Account Lock | PENDING |
 | AUTH-09 | JWT Access Token | PENDING |
 | AUTH-10 | Session & Refresh Token | PENDING |
@@ -93,8 +93,8 @@ The retired validation-only CLI passed 139 database-independent tests before rem
 | AUTH-06.2 Remove obsolete bootstrap components | PASS |
 | AUTH-06.3 Prepare approved identity and hash | PASS, operator confirmed local preparation |
 | AUTH-06.4 Implement Flyway V8 | PASS, generated SQL reviewed against the template |
-| AUTH-06.5 Integration and security verification | Isolated PostgreSQL verification passed. Development verification pending |
-| AUTH-06.6 Documentation and Git checkpoint | Documentation updated, commit and merge gated on verification |
+| AUTH-06.5 Integration and security verification | PASS on isolated test and development databases |
+| AUTH-06.6 Documentation and Git checkpoint | PASS |
 
 | Preparation | Status |
 |-------------|--------|
@@ -198,7 +198,17 @@ The approved D24 amendment reserves V8 for the isolated test database and
 V9 for the next shared migration. Development retains V7. Its one-time
 transaction requires a read-only preflight, validated backup and locked
 eligibility check. It never executes V8 or changes Flyway history.
-Development provisioning, startup and health verification are pending.
+
+The operator confirmed the development database and role, V1–V7 checksums,
+absence of an Admin or duplicate email, and validation of the private
+backup. The transaction committed. The operator verified the Admin, login
+security and audit records, Hibernate validation and application startup.
+`GET /api/health` returned HTTP 200 with status `UP`.
+
+The local launcher reported `clset: command not found`, so Bash continued
+without the intended `-eu` safeguards. Java completed its checks successfully.
+The ignored launcher was corrected to `set -eu` and checked with `bash -n`.
+Provisioning and the 136 previously passing tests were not rerun.
 Production credential provisioning requires separate approval.
 
 ## Known Limitations
