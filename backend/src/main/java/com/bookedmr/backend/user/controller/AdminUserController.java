@@ -20,6 +20,7 @@ import com.bookedmr.backend.user.dto.UserDtos.*;
 import com.bookedmr.backend.user.service.UserProfileService;
 import com.bookedmr.backend.user.service.UserStatusService;
 import com.bookedmr.backend.user.service.UserRoleService;
+import com.bookedmr.backend.user.service.UserSecurityService;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class AdminUserController {
     private final UserProfileService profiles;
     private final UserStatusService statuses;
     private final UserRoleService roles;
+    private final UserSecurityService userSecurity;
 
     // ดึงรายชื่อผู้ใช้งาน พร้อมค้นหา กรอง และแบ่งหน้า
     @GetMapping
@@ -107,6 +109,21 @@ public class AdminUserController {
     ) {
         return roles.promote(
                 actorId(actor), sid(actor), id, request);
+    }
+
+
+    // ประวัติความปลอดภัยและกิจกรรมของบัญชี
+    @GetMapping("/{id}/security-history")
+    public SecurityHistoryPage securityHistory(
+            @AuthenticationPrincipal Jwt actor,
+            @PathVariable Long id,
+            @RequestParam(required = false) String eventType,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
+    ) {
+        return userSecurity.history(
+                actorId(actor), sid(actor), id,
+                eventType, page, size);
     }
 
     private Long actorId(Jwt actor) {

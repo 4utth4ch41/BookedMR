@@ -50,7 +50,8 @@ public final class UserDtos {
             Boolean locked,
             Instant activatedAt,
             Instant passwordChangedAt,
-            Instant statusChangedAt
+            Instant statusChangedAt,
+            SecurityDetail security
     ) {}
 
     // อนุญาตให้แก้ไขเฉพาะชื่อและนามสกุล
@@ -100,5 +101,36 @@ public final class UserDtos {
             return "PromotionRequest[redacted]";
         }
     }
+
+
+    // ข้อมูลความปลอดภัยสำหรับ Admin เท่านั้น
+    public record SecurityDetail(
+            Integer failedAttempts,
+            Instant lastSuccessfulLoginAt,
+            Instant lastFailedAt,
+            Instant lockedAt,
+            Instant lastUnlockedAt,
+            Long lastUnlockedBy
+    ) {}
+
+    // ข้อมูลประวัติกิจกรรมที่ผ่านการคัดกรองแล้ว
+    public record SecurityHistoryItem(
+            Long id,
+            Long actorUserId,
+            String module,
+            String eventType,
+            String outcome,
+            String reason,
+            Instant createdAt
+    ) {}
+
+    // ผลลัพธ์ประวัติกิจกรรมแบบแบ่งหน้า
+    public record SecurityHistoryPage(
+            List<SecurityHistoryItem> content,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages
+    ) {}
 
 }

@@ -2586,4 +2586,298 @@ class UserManagementIT {
             """, Long.class, username).longValue());
     }
 
+
+    // ==========================================
+    // USR-06.6 Security & Activity History
+    // ==========================================
+
+    private org.springframework.mock.web.MockHttpServletResponse
+            securityRead(String path, String token)
+            throws Exception {
+
+        var request = get(path).secure(true);
+
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+
+        return mvc.perform(request)
+                .andReturn().getResponse();
+    }
+
+    private void historyFixture(
+            Long userId,
+            String module,
+            String event,
+            String outcome,
+            String metadata
+    ) {
+
+        jdbc.update("""
+            insert into public.audit_logs (
+                actor_user_id, module, event_type,
+                entity_type, entity_id, outcome,
+                metadata, created_at
+            )
+            values (?, ?, ?, 'USER', ?, ?,
+                    cast(? as jsonb), now())
+            """,
+            userId, module, event,
+            userId.toString(), outcome, metadata
+        );
+    }
+
+    // 01: User Detail มีข้อมูล Security
+    @Test
+    void detailIncludesSecurityInformation()
+            throws Exception {
+
+        Long id = fixture(
+            "-sec-detail", "Test", "Employee", "ACTIVE", true
+        );
+
+        var response = securityRead(BASE + "/" + id, adminToken);
+
+        assertEquals(200, response.getStatus());
+
+        var data = json.readTree(response.getContentAsByteArray());
+
+        assertTrue(data.get("locked").asBoolean());
+        assertEquals(5,
+            data.get("security").get("failedAttempts").asInt());
+
+        assertFalse(data.get("security").get("lockedAt").isNull());
+    }
+
+    // 02: อ่านเวลา Login สำเร็จล่าสุด
+    @Test
+    void detailIncludesLastSuccessfulLogin()
+            throws Exception {
+
+        Long id = fixture(
+            "-sec-login", "Test", "Employee", "ACTIVE", false
+        );
+
+        historyFixture(id, "M01", "LOGIN", "SUCCESS", null);
+
+        var response = securityRead(BASE + "/" + id, adminToken);
+
+        assertEquals(200, response.getStatus());
+
+        var data = json.readTree(response.getContentAsByteArray());
+
+        assertFalse(data.get("security")
+                .get("lastSuccessfulLoginAt").isNull());
+    }
+
+    // 03: Login ที่ล้มเหลวไม่ใช่ Login สำเร็จล่าสุด
+    @Test
+    void failedLoginIsNotSuccessfulLogin()
+            throws Exception {
+
+        Long id = fixture(
+            "-sec-fail", "Test", "Employee", "ACTIVE", false
+        );
+
+        historyFixture(id, "M01", "LOGIN", "FAILURE", null);
+
+        var response = securityRead(BASE + "/" + id, adminToken);
+
+        assertEquals(200, response.getStatus());
+
+        assertTrue(json.readTree(response.getContentAsByteArray())
+                .get("security")
+                .get("lastSuccessfulLoginAt").isNull());
+    }
+
+    // 04: ประวัติไม่ปะปนกับบัญชีอื่น
+    @Test
+    void historyIsScopedToTargetUser() throws Exception {
+
+        Long id = fixture(
+            "-hist-one", "Test", "Employee", "ACTIVE", false
+        );
+
+        Long other = fixture(
+            "-hist-two", "Other", "Employee", "ACTIVE", false
+        );
+
+        historyFixture(id, "M01", "LOGIN", "SUCCESS", null);
+        historyFixture(other, "M01", "LOGIN", "SUCCESS", null);
+
+        var response = securityRead(
+            BASE + "/" + id + "/security-history",
+            adminToken
+        );
+
+        assertEquals(200, response.getStatus());
+
+        var data = json.readTree(response.getContentAsByteArray());
+
+        assertEquals(1, data.get("totalElements").asInt());
+
+        assertEquals(id.longValue(),
+            data.get("content").get(0)
+                .get("actorUserId").asLong());
+    }
+
+    // 05: แบ่งหน้าและเรียงข้อมูลล่าสุดก่อน
+    @Test
+    void securityHistorySupportsPagination()
+            throws Exception {
+
+        Long id = fixture(
+            "-hist-page", "Test", "Employee", "ACTIVE", false
+        );
+
+        for (int i = 0; i < 12; i++) {
+            historyFixture(id, "M01", "LOGIN", "SUCCESS", null);
+        }
+
+        String endpoint = BASE + "/" + id + "/security-history";
+
+        var first = securityRead(
+            endpoint + "?page=0&size=10", adminToken);
+
+        var second = securityRead(
+            endpoint + "?page=1&size=10", adminToken);
+
+        assertEquals(200, first.getStatus());
+        assertEquals(200, second.getStatus());
+
+        var a = json.readTree(first.getContentAsByteArray());
+        var b = json.readTree(second.getContentAsByteArray());
+
+        assertEquals(12, a.get("totalElements").asInt());
+        assertEquals(2, a.get("totalPages").asInt());
+        assertEquals(10, a.get("content").size());
+        assertEquals(2, b.get("content").size());
+
+        assertTrue(
+            a.get("content").get(9).get("id").asLong()
+            > b.get("content").get(0).get("id").asLong()
+        );
+    }
+
+    // 06: กรองตาม Event Type
+    @Test
+    void securityHistoryFiltersEventType()
+            throws Exception {
+
+        Long id = fixture(
+            "-hist-filter", "Test", "Employee", "ACTIVE", false
+        );
+
+        historyFixture(id, "M01", "LOGIN", "SUCCESS", null);
+        historyFixture(id, "M01", "LOGOUT", "SUCCESS", null);
+
+        var response = securityRead(
+            BASE + "/" + id + "/security-history?eventType=LOGIN",
+            adminToken
+        );
+
+        assertEquals(200, response.getStatus());
+
+        var data = json.readTree(response.getContentAsByteArray());
+
+        assertEquals(1, data.get("totalElements").asInt());
+
+        assertEquals("LOGIN",
+            data.get("content").get(0)
+                .get("eventType").asString());
+    }
+
+    // 07: ไม่ส่ง Raw Metadata ออกทาง API
+    @Test
+    void securityHistorySanitizesMetadata()
+            throws Exception {
+
+        Long id = fixture(
+            "-hist-safe", "Test", "Employee", "ACTIVE", false
+        );
+
+        historyFixture(
+            id, "M02", "EMPLOYEE_SUSPENDED", "SUCCESS",
+            """
+            {
+                "reason":"Employee requested suspension",
+                "passwordHash":"DO_NOT_EXPOSE_TEST_HASH",
+                "token":"DO_NOT_EXPOSE_TEST_TOKEN"
+            }
+            """
+        );
+
+        var response = securityRead(
+            BASE + "/" + id + "/security-history",
+            adminToken
+        );
+
+        assertEquals(200, response.getStatus());
+
+        String body = response.getContentAsString();
+
+        assertFalse(body.contains("DO_NOT_EXPOSE"));
+        assertFalse(body.contains("\"metadata\""));
+        assertFalse(body.contains("\"passwordHash\""));
+
+        var data = json.readTree(body);
+
+        assertEquals("Employee requested suspension",
+            data.get("content").get(0)
+                .get("reason").asString());
+    }
+
+    // 08: Employee และ Guest อ่าน Security History ไม่ได้
+    @Test
+    void securityHistoryRequiresAdmin()
+            throws Exception {
+
+        Long id = fixture(
+            "-hist-auth", "Test", "Employee", "ACTIVE", false
+        );
+
+        String endpoint = BASE + "/" + id + "/security-history";
+
+        assertEquals(401,
+            securityRead(endpoint, null).getStatus());
+
+        assertEquals(403,
+            securityRead(endpoint, issueToken(id)).getStatus());
+    }
+
+    // 09: ตรวจสอบ Pagination และ Filter ที่ไม่ถูกต้อง
+    @Test
+    void securityHistoryRejectsInvalidParameters()
+            throws Exception {
+
+        Long id = fixture(
+            "-hist-param", "Test", "Employee", "ACTIVE", false
+        );
+
+        String endpoint = BASE + "/" + id + "/security-history";
+
+        for (String query : java.util.List.of(
+                "?page=-1",
+                "?size=0",
+                "?size=101",
+                "?size=11",
+                "?eventType=invalid-event"
+        )) {
+            assertEquals(400,
+                securityRead(endpoint + query, adminToken)
+                    .getStatus());
+        }
+    }
+
+    // 10: บัญชีที่ไม่มีอยู่ต้องตอบ 404
+    @Test
+    void securityHistoryRejectsMissingUser()
+            throws Exception {
+
+        assertEquals(404, securityRead(
+            BASE + "/" + Long.MAX_VALUE + "/security-history",
+            adminToken
+        ).getStatus());
+    }
+
 }

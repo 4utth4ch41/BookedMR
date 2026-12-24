@@ -39,6 +39,7 @@ public class UserProfileService {
     private final AdminAccess admins;
     private final AuditLogRepository audits;
     private final Clock clock;
+    private final UserSecurityService userSecurity;
 
     @Value("${bookedmr.security.email.allowed-domains:}")
     private String domains;
@@ -231,7 +232,8 @@ public class UserProfileService {
                 locked,
                 user.getActivatedAt(),
                 user.getPasswordChangedAt(),
-                user.getStatusChangedAt()
+                user.getStatusChangedAt(),
+                userSecurity.detail(user.getId())
         );
     }
 
