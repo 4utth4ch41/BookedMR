@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
 
 import {
+  Router,
   RouterLink,
   RouterLinkActive,
   RouterOutlet,
@@ -18,11 +20,15 @@ import {
   LucideX,
 } from '@lucide/angular';
 
-import { AuthStateService } from '../../core/auth/auth-state.service';
+import { NgTemplateOutlet } from '@angular/common';
+import { finalize } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import { AuthGenerationService } from '../../core/auth/auth-generation.service';
 
 @Component({
   selector: 'app-main-layout',
   imports: [
+    NgTemplateOutlet,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -35,7 +41,16 @@ import { AuthStateService } from '../../core/auth/auth-state.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MainLayout {
-  private readonly authState = inject(AuthStateService);
+  private readonly auth = inject(AuthService);
+  private readonly generation = inject(AuthGenerationService);
+  private readonly marker = this.generation.capture();
+  private readonly router = inject(Router);
+  readonly loggingOut = signal(false);
+  readonly logoutError = signal('');
+  readonly accountOpen = signal(false);
+  readonly canDisplay = computed(() =>
+    this.auth.hasSession() && this.generation.isCurrent(this.marker)
+  );
   readonly mobileMenuOpen = signal(false);
 
   readonly navigationItems = computed(() => {
@@ -45,7 +60,7 @@ export class MainLayout {
       { label: 'การจองของฉัน', path: '/my-bookings' },
     ];
 
-    if (this.authState.isAdmin()) {
+    if (this.auth.isAdmin()) {
       items.push({
         label: 'เชิญผู้ใช้งาน',
         path: '/admin/invitations',
@@ -55,11 +70,34 @@ export class MainLayout {
     return items;
   });
 
+  constructor() {
+    effect(() => {
+      if (!this.canDisplay()) {
+        void this.router.navigateByUrl('/login', { replaceUrl: true });
+      }
+    });
+  }
+
+  logout(): void {
+    if (this.loggingOut() || !this.generation.isCurrent(this.marker)) return;
+    this.loggingOut.set(true);
+    this.logoutError.set('');
+    this.auth.logout().pipe(finalize(() => this.loggingOut.set(false))).subscribe({
+      error: () => {
+        if (this.generation.isCurrent(this.marker)) {
+          this.logoutError.set('ออกจากระบบไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่');
+        }
+      },
+    });
+  }
+
   toggleMobileMenu(): void {
+    this.accountOpen.set(false);
     this.mobileMenuOpen.update(open => !open);
   }
 
   closeMobileMenu(): void {
     this.mobileMenuOpen.set(false);
+    this.accountOpen.set(false);
   }
 }

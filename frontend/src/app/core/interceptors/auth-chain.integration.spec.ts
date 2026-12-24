@@ -61,6 +61,10 @@ class ManualLocks {
     });
   });
 
+  get held() {
+    return this.active;
+  }
+
   grant() {
     expect(this.active).toBe(false);
     const start = this.queue.shift();
@@ -641,5 +645,355 @@ describe('Authentication HTTP chain', () => {
       .flush({ previous: true }, { status: 403, statusText: 'Denied' });
     expect(await failed).toMatchObject({ status: 401, error: { error: 'UNAUTHORIZED' } });
     expect(tab.state.getValidAccessToken()).toBe(jwt(otherSid));
+  });
+
+  const change = { currentPassword: 'synthetic current', password: 'synthetic replacement' };
+  const changeUrl = '/api/auth/change-password';
+  const logoutUrl = '/api/auth/logout';
+
+  it.each(['change', 'logout'])(
+    'keeps %s and cleanup inside the lock after unsubscribe',
+    async (action) => {
+      const other = startPair();
+      let heldAtInvalidation = false;
+      const invalidate = tab.generation.invalidate.bind(tab.generation);
+      vi.spyOn(tab.generation, 'invalidate').mockImplementation(() => {
+        heldAtInvalidation = locks.held;
+        invalidate();
+      });
+      const subscription = (
+        action === 'change' ? tab.auth.changePassword(change) : tab.auth.logout()
+      ).subscribe();
+      locks.grant();
+      await issueCsrf();
+      const post = tab.http.expectOne({
+        method: 'POST',
+        url: action === 'change' ? changeUrl : logoutUrl,
+      });
+      expect(post.request.headers.get('Authorization')).toBe('Bearer ' + jwt(sid));
+      expect(post.request.headers.get('X-XSRF-TOKEN')).toBe('fresh');
+      expect(post.request.withCredentials).toBe(true);
+      expect(post.request.body).toEqual(action === 'change' ? change : null);
+      subscription.unsubscribe();
+      expect(post.cancelled).toBe(false);
+      post.flush(null, { status: 204, statusText: 'No Content' });
+      await drain();
+      expect(heldAtInvalidation).toBe(true);
+      expect(tab.auth.hasSession()).toBe(false);
+      expect(localStorage.getItem(markerKey)).toBeNull();
+      ManualChannel.deliver();
+      expect(other.auth.hasSession()).toBe(false);
+      expect(locks.request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('joins a pending rotation before change and uses the renewed Bearer without nested locks', async () => {
+    start(tab, session({ expiresAt: new Date(Date.now() + 30000).toISOString() }));
+    const rotation = firstValueFrom(tab.refresh.refresh());
+    const done = firstValueFrom(tab.auth.changePassword(change));
+    expect(locks.request).toHaveBeenCalledTimes(1);
+    const req = await beginRefresh();
+    req.flush(session({ accessToken: jwt(sid, 1) }));
+    await rotation;
+    await drain();
+    locks.grant();
+    await issueCsrf(tab, 'after-refresh');
+    const post = tab.http.expectOne(changeUrl);
+    expect(post.request.headers.get('Authorization')).toBe('Bearer ' + jwt(sid, 1));
+    expect(post.request.headers.get('X-XSRF-TOKEN')).toBe('after-refresh');
+    post.flush(null);
+    expect((await done).sessionWarning).toBe(false);
+    expect(locks.request).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not recursively refresh when the token enters its buffer while queued', async () => {
+    start();
+    const done = firstValueFrom(tab.auth.logout());
+    vi.setSystemTime(Date.now() + 850000);
+    locks.grant();
+    await issueCsrf();
+    tab.http.expectOne(logoutUrl).flush(null);
+    await done;
+    expect(locks.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a password mutation when preflight refresh fails', async () => {
+    start(tab, session({ expiresAt: new Date(Date.now() + 30000).toISOString() }));
+    const failed = rejected(tab.auth.changePassword(change));
+    (await beginRefresh()).error(new ProgressEvent('error'));
+    expect(await failed).toMatchObject({ status: 0 });
+    expect(tab.auth.hasSession()).toBe(false);
+    tab.http.expectNone(changeUrl);
+    expect(locks.request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['queue', 'csrf', 'success', 'denied'])(
+    'rejects an obsolete password change during %s',
+    async (stage) => {
+      start();
+      const failed = rejected(tab.auth.changePassword(change));
+      if (stage === 'queue') switchAccount();
+      locks.grant();
+      if (stage === 'csrf') switchAccount();
+      if (stage !== 'queue') await issueCsrf();
+      if (stage === 'success' || stage === 'denied') {
+        const req = tab.http.expectOne(changeUrl);
+        switchAccount();
+        if (stage === 'success') req.flush(null);
+        else req.flush({ error: 'UNAUTHORIZED' }, { status: 401, statusText: 'Denied' });
+      }
+      expect(await failed).toBeDefined();
+      expect(tab.state.getValidAccessToken()).toBe(jwt(otherSid));
+      expect(tab.generation.isCurrent()).toBe(true);
+      expect(tab.auth.notice()).toBe('');
+    },
+  );
+
+  it.each(['INVALID_CREDENTIALS', 'UNAUTHORIZED', 'PASSWORD_REJECTED', 'network'])(
+    'handles %s without replaying the password change',
+    async (reason) => {
+      start();
+      const failed = rejected(tab.auth.changePassword(change));
+      locks.grant();
+      await issueCsrf();
+      const req = tab.http.expectOne(changeUrl);
+      const status = reason === 'PASSWORD_REJECTED' ? 400 : 401;
+      if (reason === 'network') req.error(new ProgressEvent('error'));
+      else req.flush({ error: reason }, { status, statusText: 'Rejected' });
+      expect(await failed).toMatchObject({ status: reason === 'network' ? 0 : status });
+      expect(tab.auth.hasSession()).toBe(reason !== 'UNAUTHORIZED');
+      expect(locks.request).toHaveBeenCalledTimes(1);
+      tab.http.expectNone(changeUrl);
+    },
+  );
+
+  it('keeps a confirmed password change successful when the broadcast fails', async () => {
+    start();
+    vi.spyOn(tab.injector.get(AuthTabSyncService), 'publish').mockImplementation(() => {
+      throw new Error('channel closed');
+    });
+    const done = firstValueFrom(tab.auth.changePassword(change));
+    locks.grant();
+    await issueCsrf();
+    tab.http.expectOne(changeUrl).flush(null);
+    expect((await done).sessionWarning).toBe(true);
+    expect(tab.auth.hasSession()).toBe(false);
+    expect(tab.generation.sharedMarker()).toBeNull();
+  });
+
+  it('does not revoke account A when a public reset succeeds for B', async () => {
+    const other = startPair();
+    const marker = tab.generation.capture();
+    const done = firstValueFrom(
+      tab.auth.resetPassword({
+        token: 'b'.repeat(43),
+        password: change.password,
+      }),
+    );
+    locks.grant();
+    await issueCsrf();
+    const reset = tab.http.expectOne('/api/auth/reset-password');
+    expect(reset.request.headers.has('Authorization')).toBe(false);
+    expect(reset.request.headers.get('X-XSRF-TOKEN')).toBe('fresh');
+    reset.flush(null);
+    await done;
+    expect(tab.generation.isCurrent(marker)).toBe(true);
+    expect(tab.state.getValidAccessToken()).toBe(jwt(sid));
+    expect(other.auth.hasSession()).toBe(true);
+    expect(ManualChannel.messages).toHaveLength(0);
+    const leaving = tab.auth.confirmSessionAfterReset();
+    await drain();
+    (await beginRefresh()).flush(session({ accessToken: jwt(sid, 1) }));
+    await leaving;
+    expect(tab.generation.isCurrent(marker)).toBe(true);
+    expect(tab.state.getValidAccessToken()).toBe(jwt(sid, 1));
+    expect(other.auth.hasSession()).toBe(true);
+    await tab.auth.confirmSessionAfterReset();
+    expect(locks.request).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires login when the server confirms the reset revoked this session', async () => {
+    start();
+    const done = firstValueFrom(
+      tab.auth.resetPassword({
+        token: 'a'.repeat(43),
+        password: change.password,
+      }),
+    );
+    locks.grant();
+    await issueCsrf();
+    tab.http.expectOne('/api/auth/reset-password').flush(null);
+    await done;
+    const leaving = tab.auth.confirmSessionAfterReset();
+    await drain();
+    (await beginRefresh()).flush({ error: 'UNAUTHORIZED' }, { status: 401, statusText: 'Denied' });
+    expect(await leaving).toBe(true);
+    expect(tab.auth.hasSession()).toBe(false);
+    expect(tab.generation.sharedMarker()).toBeNull();
+  });
+
+  it('does not send a delayed logout or change using another account', async () => {
+    start();
+    const logout = tab.auth.logout();
+    const changeRequest = tab.auth.changePassword(change);
+    switchAccount();
+    expect(await rejected(logout)).toBeInstanceOf(Error);
+    expect(await rejected(changeRequest)).toBeInstanceOf(Error);
+    expect(locks.request).not.toHaveBeenCalled();
+    expect(tab.generation.isCurrent()).toBe(true);
+  });
+
+  it('invalidates both tabs on server revocation without retrying a protected read', async () => {
+    const other = startPair();
+    const error = rejected(tab.client.get(protectedUrl));
+    tab.http
+      .expectOne(protectedUrl)
+      .flush({ error: 'UNAUTHORIZED' }, { status: 401, statusText: 'Denied' });
+    locks.grant();
+    expect(await error).toMatchObject({ status: 401 });
+    ManualChannel.deliver();
+    expect(tab.auth.hasSession()).toBe(false);
+    expect(other.auth.hasSession()).toBe(false);
+  });
+
+  it('ignores a late 401 for a superseded Bearer of the same session', async () => {
+    start();
+    const error = rejected(tab.client.get(protectedUrl));
+    tab.state.setSession(session({ accessToken: jwt(sid, 1) }));
+    tab.http
+      .expectOne(protectedUrl)
+      .flush({ error: 'UNAUTHORIZED' }, { status: 401, statusText: 'Denied' });
+    expect(await error).toMatchObject({ status: 401 });
+    expect(tab.state.getValidAccessToken()).toBe(jwt(sid, 1));
+  });
+
+  it('restores once on reload under the shared lock, using only the HttpOnly cookie', async () => {
+    const marker = start();
+    peer = createTab();
+    const writes = vi.spyOn(Storage.prototype, 'setItem');
+    const first = peer.auth.restoreSession();
+    const second = peer.auth.restoreSession();
+    expect(peer.auth.hasSession()).toBe(false);
+    const req = await beginRefresh(peer);
+    expect(peer.auth.hasSession()).toBe(false);
+    req.flush(session({ accessToken: jwt(sid, 1) }));
+    await Promise.all([first, second]);
+    expect(peer.state.getValidAccessToken()).toBe(jwt(sid, 1));
+    expect(peer.generation.isCurrent(marker)).toBe(true);
+    expect(tab.generation.isCurrent(marker)).toBe(true);
+    expect(writes).not.toHaveBeenCalled();
+    expect(locks.request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['denied', 'expired', 'malformed', 'network'])(
+    'fails closed on %s restore without reusing a cookie',
+    async (reason) => {
+      localStorage.setItem(markerKey, crypto.randomUUID());
+      const done = tab.auth.restoreSession();
+      const req = await beginRefresh();
+      if (reason === 'denied') req.flush({}, { status: 401, statusText: 'Denied' });
+      if (reason === 'network') req.error(new ProgressEvent('error'));
+      if (reason === 'expired')
+        req.flush(session({ sessionExpiresAt: new Date(Date.now() - 1).toISOString() }));
+      if (reason === 'malformed') req.flush(session({ accessToken: jwt(undefined) }));
+      await done;
+      expect(tab.auth.hasSession()).toBe(false);
+      expect(tab.generation.sharedMarker()).toBeNull();
+      await tab.auth.restoreSession();
+      peer = createTab();
+      await peer.auth.restoreSession();
+      expect(locks.request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not restore a previous cookie during a pending or failed login', async () => {
+    start();
+    const failed = rejected(tab.auth.login(credentials));
+    locks.grant();
+    await issueCsrf();
+    expect(tab.generation.sharedMarker()).toBeNull();
+    peer = createTab();
+    await peer.auth.restoreSession();
+    tab.http.expectOne('/api/auth/login').flush({}, { status: 401, statusText: 'Denied' });
+    expect(await failed).toMatchObject({ status: 401 });
+    expect(tab.generation.sharedMarker()).toBeNull();
+    expect(peer.auth.hasSession()).toBe(false);
+  });
+
+  it.each(['queue', 'response'])(
+    'cannot adopt a switched account during restore at %s',
+    async (stage) => {
+      start();
+      peer = createTab();
+      const done = peer.auth.restoreSession();
+      if (stage === 'queue') {
+        switchAccount();
+        locks.grant();
+      } else {
+        const req = await beginRefresh(peer);
+        switchAccount();
+        req.flush(session());
+      }
+      await done;
+      expect(peer.auth.hasSession()).toBe(false);
+      expect(tab.generation.isCurrent()).toBe(true);
+      expect(tab.state.getValidAccessToken()).toBe(jwt(otherSid));
+    },
+  );
+
+  it('clears a stale tab on storage notification even without a broadcast', () => {
+    start();
+    localStorage.removeItem(markerKey);
+    window.dispatchEvent(new Event('storage'));
+    expect(tab.auth.hasSession()).toBe(false);
+  });
+
+  it('checks the absolute deadline when a suspended tab resumes', () => {
+    start();
+    vi.setSystemTime(Date.now() + 28_800_000);
+    window.dispatchEvent(new Event('pageshow'));
+    expect(tab.auth.hasSession()).toBe(false);
+  });
+
+  it('waits for an in-flight reset before rechecking the active session on navigation', async () => {
+    start();
+    const view = tab.auth
+      .resetPassword({ token: 'c'.repeat(43), password: change.password })
+      .subscribe();
+    locks.grant();
+    await issueCsrf();
+    const post = tab.http.expectOne('/api/auth/reset-password');
+    const leaving = tab.auth.confirmSessionAfterReset();
+    view.unsubscribe();
+    await drain();
+    expect(locks.request).toHaveBeenCalledTimes(1);
+    post.flush(null);
+    await drain();
+    (await beginRefresh()).flush({ error: 'UNAUTHORIZED' }, { status: 401, statusText: 'Denied' });
+    expect(await leaving).toBe(true);
+    expect(tab.auth.hasSession()).toBe(false);
+  });
+
+  it('does not replay logout or claim success after a network error', async () => {
+    start();
+    const failed = rejected(tab.auth.logout());
+    locks.grant();
+    await issueCsrf();
+    tab.http.expectOne(logoutUrl).error(new ProgressEvent('error'));
+    expect(await failed).toMatchObject({ status: 0 });
+    expect(tab.auth.notice()).toBe('');
+    expect(locks.request).toHaveBeenCalledTimes(1);
+    tab.http.expectNone(logoutUrl);
+  });
+
+  it('rejects a queued logout when the shared cookie changes without a broadcast', async () => {
+    const other = startPair();
+    const failed = rejected(tab.auth.logout());
+    start(other);
+    locks.grant();
+    expect(await failed).toBeInstanceOf(Error);
+    expect(other.generation.isCurrent()).toBe(true);
+    expect(other.auth.hasSession()).toBe(true);
+    tab.http.expectNone(() => true);
   });
 });

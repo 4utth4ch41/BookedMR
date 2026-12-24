@@ -2,14 +2,26 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, RouterOutlet } from '@angular/router';
 import { By } from '@angular/platform-browser';
 
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { AuthStateService } from '../../core/auth/auth-state.service';
+import { AuthGenerationService } from '../../core/auth/auth-generation.service';
 import { MainLayout } from './main-layout';
 
 describe('MainLayout', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [MainLayout],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: AuthGenerationService, useValue: { capture: () => 'test', isCurrent: () => true } },
+      ],
     }).compileComponents();
+    TestBed.inject(AuthStateService).setSession({
+      userId: 1, role: 'EMPLOYEE', accessToken: 'mock-access-token',
+      expiresAt: new Date(Date.now() + 900000).toISOString(),
+      sessionExpiresAt: new Date(Date.now() + 28800000).toISOString(),
+    });
   });
 
   it('should create the main layout', () => {
@@ -117,7 +129,7 @@ describe('MainLayout', () => {
       .toBe(false);
   });
 
-  it('should render the same navigation links on mobile', () => {
+  it('should render the same navigation links and account access on mobile', () => {
     const fixture = TestBed.createComponent(MainLayout);
     fixture.detectChanges();
 
@@ -131,6 +143,7 @@ describe('MainLayout', () => {
       '/home',
       '/schedule',
       '/my-bookings',
+      '/change-password',
     ]);
   });
 

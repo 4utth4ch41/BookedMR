@@ -1,3 +1,4 @@
+@if (canDisplay()) {
 <div class="flex min-h-screen flex-col bg-background">
 
   <!-- Brand Accent -->
@@ -52,11 +53,6 @@
 
       </nav>
 
-      <!-- Organization Label -->
-      <div class="hidden text-sm text-text-secondary lg:block">
-        ระบบภายในองค์กร
-      </div>
-
       <!-- Mobile Menu Button -->
       <button type="button"
               class="flex h-10 w-10 items-center justify-center
@@ -82,6 +78,22 @@
 
       </button>
 
+      <div class="relative hidden md:block">
+        <button type="button"
+                class="rounded-control border border-border px-3 py-2 text-sm font-medium
+                       text-primary hover:bg-primary-light"
+                aria-controls="account-navigation"
+                [attr.aria-expanded]="accountOpen()"
+                (click)="accountOpen.set(!accountOpen())">
+          บัญชีของฉัน
+          <span aria-hidden="true">▾</span>
+        </button>
+        <nav id="account-navigation" aria-label="บัญชีของฉัน"
+             class="absolute right-0 z-20 mt-2 w-52 rounded-card border border-border bg-surface p-2 shadow-card"
+             [class.hidden]="!accountOpen()">
+          <ng-container [ngTemplateOutlet]="accountLinks" />
+        </nav>
+      </div>
     </div>
 
     <!-- Mobile Navigation -->
@@ -106,8 +118,25 @@
         </a>
       }
 
+      <div class="mt-2 border-t border-border pt-2">
+        <ng-container [ngTemplateOutlet]="accountLinks" />
+      </div>
     </nav>
 
+    <ng-template #accountLinks>
+      <a routerLink="/change-password" (click)="closeMobileMenu()"
+         class="block rounded-control px-4 py-3 text-sm hover:bg-primary-light hover:text-primary">
+        เปลี่ยนรหัสผ่าน
+      </a>
+      <button type="button" (click)="logout()" [disabled]="loggingOut()"
+              class="w-full rounded-control px-4 py-3 text-left text-sm text-danger hover:bg-danger-light disabled:opacity-60">
+        {{ loggingOut() ? 'กำลังออกจากระบบ…' : 'ออกจากระบบ' }}
+      </button>
+    </ng-template>
+
+    @if (logoutError()) {
+      <p class="px-4 pb-3 text-center text-sm text-danger" role="alert">{{ logoutError() }}</p>
+    }
   </header>
 
   <!-- Main Content -->
@@ -133,3 +162,4 @@
   </footer>
 
 </div>
+}

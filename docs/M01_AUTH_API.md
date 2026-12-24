@@ -24,9 +24,16 @@ case-sensitive. IDs are integers. Timestamps are ISO 8601 UTC strings.
    requests and tabs sharing a cookie. Never retry the same refresh token.
    Reuse revokes that session. If refresh fails, discard local auth state
    and require login. Avoid automatic replay of state-changing requests.
-5. POST `/logout` with a valid access token, then discard local state.
-   Change and reset also require login again. Never persist tokens in web
-   storage, URLs, application logs, error reports or analytics.
+5. On reload, a shared generation marker permits one coordinated refresh
+   before initial navigation. The marker alone never grants access. A rejected
+   or failed rotation requires login. Never persist tokens in web storage,
+   application logs, error reports or analytics.
+6. POST `/logout` with a valid access token. Logout revokes only that session.
+   A successful password change revokes all sessions for the authenticated user.
+   Keep each POST and browser invalidation under one exclusive Web Lock.
+   Complete any needed rotation before acquiring that lock. A change-password
+   401 with `INVALID_CREDENTIALS` indicates an incorrect current password.
+   A protected 401 with `UNAUTHORIZED` means the session can no longer be used.
 
 ## Endpoints
 
@@ -63,7 +70,14 @@ Each login creates a separate session. Public health remains GET `/api/health`.
 | Cookie | Scope | Lifetime |
 |---|---|---|
 | `__Host-XSRF-TOKEN` | Secure, HttpOnly, SameSite=Strict, path /, no Domain | Browser session |
-| `__Host-bookedmr-refresh` | Secure, HttpOnly, SameSite=Strict, path /, no Domain | Remaining session lifetime, cleared by logout and password changes or resets |
+| `__Host-bookedmr-refresh` | Secure, HttpOnly, SameSite=Strict, path /, no Domain | Remaining session lifetime, cleared by successful logout or authenticated password change |
+
+POST `/reset-password` revokes all sessions belonging to the reset token owner.
+It does not clear the browser refresh cookie. The browser may be signed in
+as a different user. Neither reset success nor failure identifies the owner
+to the client. After success, before leaving the reset page, revalidate a
+still-current browser session via `/refresh`. Keep an unrelated valid session.
+A revoked cookie cannot resume the reset account.
 
 Activation and reset tokens are single-use. Opening a page must not submit
 the token. Submit it only with the new password. Activation expires in 24

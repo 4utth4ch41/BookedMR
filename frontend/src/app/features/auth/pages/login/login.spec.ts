@@ -22,6 +22,7 @@ describe('Login', () => {
 
   const auth = {
     login: vi.fn(),
+    notice: () => '',
     isAdmin: vi.fn(),
   };
 

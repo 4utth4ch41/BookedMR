@@ -50,8 +50,8 @@ export class AuthApiService {
     );
   }
 
-  logout() {
-    return this.http.post<void>(`${this.baseUrl}/logout`, null, this.options);
+  logout(lockHeld = false) {
+    return this.http.post<void>(`${this.baseUrl}/logout`, null, this.requestOptions(lockHeld));
   }
 
   activate(request: ActivateAccountRequest) {
@@ -66,8 +66,8 @@ export class AuthApiService {
     return this.http.post<void>(`${this.baseUrl}/reset-password`, request, this.options);
   }
 
-  changePassword(request: ChangePasswordRequest) {
-    return this.http.post<void>(`${this.baseUrl}/change-password`, request, this.options);
+  changePassword(request: ChangePasswordRequest, lockHeld = false) {
+    return this.http.post<void>(`${this.baseUrl}/change-password`, request, this.requestOptions(lockHeld));
   }
 
   inviteUser(request: InvitationRequest) {

@@ -8,6 +8,12 @@
     <p class="mt-1 text-sm text-text-secondary">กรุณาเข้าสู่ระบบด้วยบัญชีขององค์กร</p>
   </div>
 
+  @if (notice()) {
+    <p role="status" class="mb-5 rounded-control bg-primary-light p-4 text-sm text-primary">
+      {{ notice() }}
+    </p>
+  }
+
   <!-- Authentication Error -->
   @if (errorMessage()) {
     <div

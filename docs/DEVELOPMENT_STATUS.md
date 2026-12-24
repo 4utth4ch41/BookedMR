@@ -1,13 +1,42 @@
 # BookedMR — Development Status
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## Current Focus
 
-M01 Authentication backend is complete at 16/16 (100%). The next Hybrid
-step is the user-led Angular frontend for M01. Use the
-[authentication API contract](M01_AUTH_API.md) for integration.
-M02–M08 remain outside this checkpoint.
+M01 Authentication backend is complete at 16/16 (100%). The M01 Angular
+frontend has reached the FE-12 automated verification checkpoint on `main`.
+The changes await review. M02–M08 remain outside this checkpoint.
+See the [authentication API contract](M01_AUTH_API.md).
+
+### M01 frontend checkpoint, 2026-12-24
+
+- FE-10.6 and FE-10.7 passed automated verification. Password change and
+  browser invalidation share one exclusive Web Lock. A necessary access
+  refresh runs first. Cleanup continues after view destruction. Incorrect
+  current passwords leave the session valid. Reset revokes only the token
+  owner's sessions. The browser rechecks its session when leaving a
+  successful reset, without assuming the two accounts are the same.
+- FE-11 passed automated verification. Initial navigation waits for one
+  cookie-based restoration attempt if a generation marker exists. Tokens
+  are never persisted in web storage. The account menu supports password
+  change and current-session logout. Generation checks, tab events, a
+  deadline timer and protected 401 handling prevent use of stale sessions.
+  Failed mutations are not automatically retried.
+- FE-12 passed 397 frontend tests across 22 files with zero failures.
+  Application and spec TypeScript checks, production build and
+  `git diff --check` passed. Deterministic concurrency tests use controllable
+  locks, channels and HTTP responses.
+- The guarded `./test-backend.sh` run passed 166 tests in 24 suites with
+  zero failures, errors or skips, including 5 AuthenticationIT cases.
+  Flyway validated nine migrations in `bookedmr_test_db`. No development
+  database or real Admin operation was performed.
+- Headless Chrome passed 10 smoke scenarios against the production build
+  with simulated HTTP responses. These covered guest redirect, login,
+  reload, a second mobile-sized tab, cross-tab logout, change, forgot,
+  reset isolation and leaving reset for the same or a different account.
+  Browser-to-Spring E2E, real HTTPS cookie handling, external mail delivery
+  and cross-browser checks remain unverified.
 
 ## Git Checkpoint
 
@@ -245,25 +274,18 @@ Production credential provisioning requires separate approval.
   rolled back and no reset token remained. Load testing remains pending.
   Actual external delivery was not exercised.
 
-For the full suite, start in `backend/` with the verified V8 test database,
-the original private V8 file, the test credential described above and the
-approved local blocklist. The schema regression expects the original
-isolated seed fixture. Do not point this command at another environment.
-
-```sh
-TEST_DB_URL=jdbc:postgresql://127.0.0.1:5432/bookedmr_test_db \
-TEST_DB_USERNAME=bookedmr_test_app \
-BOOKEDMR_SECURITY_PASSWORD_BLOCKLIST="$HOME/BookedMR-security/password-blocklist.txt" \
-./mvnw -DargLine="-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.jar" \
-  -Dtest='*Tests,LocalPasswordBlocklistSmokeIT,AuthenticationIT,BootstrapSchemaIT' test
-```
+The V8 results above are historical. The current isolated test baseline
+includes the shared V9 username migration. Run `./test-backend.sh` from the
+repository root using the approved isolated test fixture, original private
+V8 file, private test credential file and approved local blocklist. The
+script runs the Maven Wrapper and uses the guarded test database only.
 
 ## Known Limitations
 
 - No real email provider or production signing key is configured by this
   change. Provision the external key and approved mail provider before
   deployment. See the API contract for the required operator configuration.
-- Angular browser behavior, production delivery, production configuration
+- Live browser integration, production delivery, production configuration
   and global or IP rate limits remain pending.
 - Audit JSONB persistence is unverified. Metadata protection is shallow
   and append-only enforcement is incomplete.

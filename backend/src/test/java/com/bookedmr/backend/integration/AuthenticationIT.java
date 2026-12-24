@@ -235,6 +235,125 @@ class AuthenticationIT {
                 """, Integer.class, Long.toString(id)));
     }
 
+
+    @Test
+    @Transactional
+    void passwordResetPreservesUnrelatedBrowserSession() throws Exception {
+        csrf();
+
+        var adminSession = sessions.save(
+                new AuthSession(adminId, time.get()));
+        em.flush();
+
+        String admin = access.issue(adminSession).getTokenValue();
+
+        String usernameA = "test-a-" + UUID.randomUUID().toString().substring(0, 12);
+        String usernameB = "test-b-" + UUID.randomUUID().toString().substring(0, 12);
+
+        String emailA = UUID.randomUUID() + "@example.org";
+        String emailB = UUID.randomUUID() + "@example.org";
+
+        String passwordA = UUID.randomUUID().toString();
+        String passwordB = UUID.randomUUID().toString();
+
+        // สร้างบัญชี A และ B ภายใน Test Transaction
+        createActiveEmployee(admin, usernameA, emailA, passwordA);
+        createActiveEmployee(admin, usernameB, emailB, passwordB);
+
+        // Login ทั้งสองบัญชี
+        var loginA = request("/login",
+                credentials(usernameA, passwordA), null, null, 200);
+
+        var loginB = request("/login",
+                credentials(usernameB, passwordB), null, null, 200);
+
+        Cookie cookieA = loginA.getCookie(REFRESH);
+        Cookie cookieB = loginB.getCookie(REFRESH);
+
+        assertNotNull(cookieA);
+        assertNotNull(cookieB);
+
+        String jwtB = token(loginB);
+
+        // SR-T12: Token ไม่ถูกต้องต้องไม่กระทบ Cookie บัญชี A
+        var invalid = request("/reset-password",
+                payload("A".repeat(43), UUID.randomUUID().toString()),
+                null, cookieA, 400);
+
+        assertNull(invalid.getCookie(REFRESH));
+
+        // ขอ Reset Token สำหรับบัญชี B
+        request("/forgot-password",
+                "{\"email\":\"" + emailB + "\"}",
+                null, null, 202);
+
+        String newPasswordB = UUID.randomUUID().toString();
+
+        // SR-T08, SR-T09:
+        // Reset บัญชี B ขณะที่ Browser ถือ Cookie บัญชี A
+        var resetB = request("/reset-password",
+                payload(delivered(), newPasswordB),
+                null, cookieA, 204);
+
+        assertNull(resetB.getCookie(REFRESH));
+
+        // บัญชี A ต้อง Refresh ได้ตามปกติ
+        var refreshedA = request("/refresh",
+                "{}", null, cookieA, 200);
+
+        token(refreshedA);
+
+        Cookie currentCookieA = refreshedA.getCookie(REFRESH);
+        assertNotNull(currentCookieA);
+
+        // SR-T11: Session เดิมของบัญชี B ต้องใช้ไม่ได้
+        request("/refresh", "{}", null, cookieB, 401);
+        request("/logout", "{}", jwtB, null, 401);
+
+        // บัญชี B ต้อง Login ด้วยรหัสผ่านใหม่ได้
+        request("/login",
+                credentials(usernameB, newPasswordB),
+                null, null, 200);
+
+        // SR-T10: Reset บัญชี A ซึ่งเป็นเจ้าของ Cookie ปัจจุบัน
+        request("/forgot-password",
+                "{\"email\":\"" + emailA + "\"}",
+                null, null, 202);
+
+        String newPasswordA = UUID.randomUUID().toString();
+
+        var resetA = request("/reset-password",
+                payload(delivered(), newPasswordA),
+                null, currentCookieA, 204);
+
+        assertNull(resetA.getCookie(REFRESH));
+
+        // แม้ Cookie ยังอยู่ แต่ Backend ต้องปฏิเสธ Session เดิม
+        request("/refresh", "{}", null, currentCookieA, 401);
+
+        // Login ใหม่ด้วยรหัสผ่านใหม่ได้
+        request("/login",
+                credentials(usernameA, newPasswordA),
+                null, null, 200);
+    }
+
+    private void createActiveEmployee(
+            String admin,
+            String username,
+            String email,
+            String password) throws Exception {
+
+        String invite = """
+                {"username":"%s","email":"%s","firstName":"Test","lastName":"Employee","role":"EMPLOYEE"}
+                """.formatted(username, email);
+
+        request("/admin/invitations", invite, admin, null, 201);
+
+        request("/activate",
+                payload(delivered(), password),
+                null, null, 204);
+    }
+
     private static String payload(String token, String password) {
         return "{\"token\":\"" + token + "\",\"password\":\"" + password + "\"}";
     }

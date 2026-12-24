@@ -1,3 +1,5 @@
+import { inject } from '@angular/core';
+import { AuthService } from './core/auth/auth.service';
 import { Routes } from '@angular/router';
 import { adminGuard, authGuard, guestGuard } from './core/guards/auth.guards';
 
@@ -41,6 +43,7 @@ export const routes: Routes = [
       },
       {
         path: 'reset-password',
+        canDeactivate: [() => inject(AuthService).confirmSessionAfterReset()],
         title: 'ตั้งรหัสผ่านใหม่ | BookedMR',
         loadComponent: () =>
           import('./features/auth/pages/reset-password/reset-password')

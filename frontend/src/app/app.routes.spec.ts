@@ -1,3 +1,7 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { AuthOperationLockService } from './core/auth/auth-operation-lock.service';
+import { AuthTabSyncService } from './core/auth/auth-tab-sync.service';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -32,7 +36,17 @@ describe('Application Routing', () => {
     await TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
-        { provide: AuthGenerationService, useValue: { isCurrent: () => currentGeneration } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthGenerationService,
+          useValue: {
+            capture: () => currentGeneration ? 'test' : null,
+            isCurrent: () => currentGeneration,
+            invalidate: () => currentGeneration = false,
+            clearLocal: () => currentGeneration = false,
+          },
+        },
       ],
     }).compileComponents();
   });
@@ -253,4 +267,53 @@ describe('Application Routing', () => {
       }
     });
   }
+
+  for (const menu of ['account-navigation', 'mobile-navigation']) {
+    it(`allows change-password access and one logout through ${menu}`, async () => {
+      signIn('EMPLOYEE');
+      const harness = await RouterTestingHarness.create('/home');
+      const router = TestBed.inject(Router);
+      const http = TestBed.inject(HttpTestingController);
+      vi.spyOn(TestBed.inject(AuthOperationLockService), 'run').mockImplementation(op => op());
+      vi.spyOn(TestBed.inject(AuthTabSyncService), 'publish').mockImplementation(() => {});
+      const root = harness.routeNativeElement!;
+      const toggle = root.querySelector<HTMLButtonElement>(`button[aria-controls="${menu}"]`)!;
+      toggle.click();
+      harness.detectChanges();
+      const nav = root.querySelector('#' + menu)!;
+      expect(nav.classList.contains('hidden')).toBe(false);
+      nav.querySelector<HTMLAnchorElement>('a[href="/change-password"]')!.click();
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      expect(router.url).toBe('/change-password');
+      expect(nav.classList.contains('hidden')).toBe(true);
+      toggle.click();
+      harness.detectChanges();
+      const button = nav.querySelector('button')!;
+      button.click();
+      button.click();
+      harness.detectChanges();
+      expect(button.disabled).toBe(true);
+      http.expectOne({method:'POST',url:'/api/auth/logout'}).flush(null);
+      await vi.waitFor(() => {
+        harness.detectChanges();
+        expect(router.url).toBe('/login');
+      });
+      expect(harness.routeNativeElement?.querySelector('#currentPassword')).toBeNull();
+      expect(harness.routeNativeElement?.textContent).toContain('ออกจากระบบแล้ว');
+      http.verify();
+    });
+  }
+
+  it('immediately hides protected content on session loss and stays on login', async () => {
+    signIn('ADMIN');
+    const harness = await RouterTestingHarness.create('/admin/invitations');
+    const root = harness.routeNativeElement!;
+    expect(root.querySelector('#invitation-username')).toBeTruthy();
+    TestBed.inject(AuthStateService).clearSession();
+    harness.detectChanges();
+    expect(root.querySelector('#invitation-username')).toBeNull();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/login');
+  });
 });

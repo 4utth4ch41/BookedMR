@@ -80,9 +80,10 @@ public class AuthController {
 
     @PostMapping("/reset-password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void reset(@RequestBody TokenPassword request, HttpServletResponse response) {
+    void reset(@RequestBody TokenPassword request) {
+        // ยกเลิก Session ของเจ้าของ Reset Token ผ่าน PasswordService
+        // ไม่ลบ Refresh Cookie เพราะ Browser อาจ Login ด้วยบัญชีอื่น
         passwords.reset(request.token(), request.password());
-        cookie(response, "", Duration.ZERO);
     }
 
     @PostMapping("/change-password")

@@ -2,8 +2,9 @@ import { inject } from '@angular/core';
 
 import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 
-import { defer, filter, firstValueFrom, from, switchMap } from 'rxjs';
+import { defer, filter, firstValueFrom, from, switchMap, tap } from 'rxjs';
 
+import { RefreshCoordinatorService } from '../auth/refresh-coordinator.service';
 import { AuthStateService } from '../auth/auth-state.service';
 import { CsrfTokenService } from '../auth/csrf-token.service';
 import { AuthOperationLockService } from '../auth/auth-operation-lock.service';
@@ -35,6 +36,7 @@ export const csrfInterceptor: HttpInterceptorFn = (request, next) => {
   const lock = inject(AuthOperationLockService);
   const generation = inject(AuthGenerationService);
   const state = inject(AuthStateService);
+  const refresh = inject(RefreshCoordinatorService);
   const expectedGeneration = generation.capture();
   const publicRequest = isPublicApi(request.method, request.url);
   // Public writes can use a shared cookie even without a local session.
@@ -78,12 +80,29 @@ export const csrfInterceptor: HttpInterceptorFn = (request, next) => {
       switchMap((token) => {
         assertCurrent();
 
+        const accessToken = state.getValidAccessToken();
         return next(
           request.clone({
             setHeaders: {
               'X-XSRF-TOKEN': token,
             },
             withCredentials: true,
+          }),
+        ).pipe(
+          tap({
+            error: (error) => {
+              // An incorrect current password is also a 401, but leaves the session valid.
+              if (
+                !publicRequest &&
+                error instanceof HttpErrorResponse &&
+                error.status === 401 &&
+                error.error?.error !== 'INVALID_CREDENTIALS' &&
+                generation.isCurrent(expectedGeneration) &&
+                state.getValidAccessToken() === accessToken
+              ) {
+                refresh.endSession(expectedGeneration);
+              }
+            },
           }),
         );
       }),

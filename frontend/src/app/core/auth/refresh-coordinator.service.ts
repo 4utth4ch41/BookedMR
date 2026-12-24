@@ -35,6 +35,17 @@ export class RefreshCoordinatorService {
   private generation = 0;
 
   refresh(): Observable<string> {
+    return this.rotate(false);
+  }
+
+  async restore(): Promise<void> {
+    if (this.state.hasSession() || !this.tabSync.isSupported() || !this.authGeneration.resume()) {
+      return;
+    }
+    await firstValueFrom(this.rotate(true));
+  }
+
+  private rotate(restoring: boolean): Observable<string> {
     return defer(() => {
       const expectedMarker = this.authGeneration.capture();
       if (this.pendingRefresh?.marker === expectedMarker) {
@@ -53,9 +64,9 @@ export class RefreshCoordinatorService {
         from(
           this.lock.run(async () => {
             try {
-              this.assertCurrent(generation, expectedMarker);
+              this.assertCurrent(generation, expectedMarker, restoring);
 
-              if (!expectedSid) {
+              if (!restoring && !expectedSid) {
                 throw new Error('Invalid authentication session');
               }
 
@@ -63,17 +74,21 @@ export class RefreshCoordinatorService {
 
               await firstValueFrom(this.csrf.getToken(true));
 
-              this.assertCurrent(generation, expectedMarker);
+              this.assertCurrent(generation, expectedMarker, restoring);
 
               const response = await firstValueFrom(this.api.refresh(true));
 
-              this.assertCurrent(generation, expectedMarker);
+              this.assertCurrent(generation, expectedMarker, restoring);
 
+              const sid = this.state.getSessionId(response.accessToken);
               if (
-                expectedUserId === null ||
-                response.userId !== expectedUserId ||
-                this.state.getSessionId(response.accessToken) !== expectedSid ||
-                Date.parse(response.sessionExpiresAt) !== Date.parse(expectedSessionExpiry ?? '')
+                !sid ||
+                (!restoring &&
+                  (expectedUserId === null ||
+                    response.userId !== expectedUserId ||
+                    sid !== expectedSid ||
+                    Date.parse(response.sessionExpiresAt) !==
+                      Date.parse(expectedSessionExpiry ?? '')))
               ) {
                 throw new Error('Authentication session changed');
               }
@@ -89,14 +104,7 @@ export class RefreshCoordinatorService {
               return token;
             } catch (error) {
               if (ownsSession()) {
-                try {
-                  if (this.authGeneration.isCurrent(expectedMarker)) {
-                    this.authGeneration.invalidate();
-                    this.tabSync.publish('SESSION_INVALIDATED');
-                  }
-                } finally {
-                  this.invalidate();
-                }
+                this.endSession(expectedMarker);
               }
 
               throw error;
@@ -129,6 +137,21 @@ export class RefreshCoordinatorService {
     });
   }
 
+  // Called by the current lock owner. Never remove another account's marker.
+  endSession(marker: string | null): void {
+    if (!marker || this.authGeneration.capture() !== marker) return;
+
+    try {
+      if (this.authGeneration.isCurrent(marker)) {
+        this.authGeneration.invalidate();
+        this.tabSync.publish('SESSION_INVALIDATED');
+      }
+    } finally {
+      this.authGeneration.clearLocal();
+      this.invalidate();
+    }
+  }
+
   invalidate(): void {
     this.generation++;
     this.pendingRefresh = null;
@@ -136,12 +159,11 @@ export class RefreshCoordinatorService {
     this.csrf.clearToken();
   }
 
-  private assertCurrent(generation: number, marker: string | null): void {
+  private assertCurrent(generation: number, marker: string | null, restoring: boolean): void {
     if (
       generation !== this.generation ||
       !this.authGeneration.isCurrent(marker) ||
-      !this.state.hasSession() ||
-      this.state.isSessionExpired()
+      (restoring ? this.state.hasSession() : this.state.isSessionExpired())
     ) {
       throw new Error('Authentication operation invalidated');
     }
