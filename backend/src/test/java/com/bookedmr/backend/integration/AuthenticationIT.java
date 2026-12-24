@@ -440,4 +440,63 @@ class AuthenticationIT {
             });
         }
     }
+
+    // USR-09 GAP-01: distinct accounts compete to UPDATE to the same case-folded email.
+    // Both transactions roll back. Never commit fixtures to the shared seed database.
+    @Test
+    void usr09ConcurrentEmailUpdatesContendOnUniqueIndex() throws Exception {
+        String tag = "u09-" + UUID.randomUUID().toString().substring(0, 12);
+        String first = tag + "-a";
+        String second = tag + "-b";
+        String candidate = tag + "@example.org";
+        String insert = """
+                insert into public.users(username, email, first_name, last_name)
+                values (?, ?, 'Test', 'Fixture')
+                """;
+        String update = "update public.users set email=? where username=?";
+        var tx = new TransactionTemplate(manager);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(owner -> {
+                owner.setRollbackOnly();
+                jdbc.update(insert, first, first + "@example.org");
+                assertEquals(1, jdbc.update(update, candidate, first));
+                var contender = pool.submit(() -> tx.executeWithoutResult(other -> {
+                    other.setRollbackOnly();
+                    jdbc.update(insert, second, second + "@example.org");
+                    jdbc.execute("set local lock_timeout = '350ms'");
+                    jdbc.execute("set local statement_timeout = '3s'");
+                    jdbc.update(update, candidate.toUpperCase(java.util.Locale.ROOT), second);
+                }));
+                var failure = assertThrows(ExecutionException.class,
+                        () -> contender.get(5, TimeUnit.SECONDS));
+                Throwable cause = failure;
+                while (cause.getCause() != null) cause = cause.getCause();
+                assertTrue(cause instanceof java.sql.SQLException e
+                        && "55P03".equals(e.getSQLState()),
+                        "Expected PostgreSQL unique-index contention");
+            });
+        }
+
+        // Once no contender owns the key, one transaction can use it, but a
+        // second identity within the same transaction must hit unique violation.
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.update(insert, first, first + "@example.org");
+            jdbc.update(insert, second, second + "@example.org");
+            assertEquals(1, jdbc.update(update, candidate, first));
+            var failure = assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> jdbc.update(update, candidate.toUpperCase(java.util.Locale.ROOT), second));
+            Throwable cause = failure;
+            while (cause.getCause() != null) cause = cause.getCause();
+            assertTrue(cause instanceof java.sql.SQLException e
+                    && "23505".equals(e.getSQLState()), "Expected unique violation");
+        });
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            assertEquals(0L, jdbc.queryForObject("""
+                select count(*) from public.users
+                where username in (?, ?) or lower(email)=lower(?)
+                """, Long.class, first, second, candidate).longValue());
+        });
+    }
 }

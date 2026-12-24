@@ -347,4 +347,34 @@ describe('Application Routing', () => {
     http.verify();
   });
 
+
+  it('USR-09 rejects guest profile navigation and preserves returnUrl', async () => {
+    const harness = await RouterTestingHarness.create('/profile');
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fprofile');
+    expect(harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-auth-layout');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectNone('/api/users/me');
+    http.verify();
+  });
+
+  for (const role of ['EMPLOYEE', 'ADMIN'] as const) {
+    it(`USR-09 allows ${role} to open own profile only`, async () => {
+      signIn(role);
+      const harness = await RouterTestingHarness.create('/profile');
+      const http = TestBed.inject(HttpTestingController);
+      const request = http.expectOne('/api/users/me');
+      expect(request.request.method).toBe('GET');
+      request.flush({
+        id: 1, username: 'usr09.fixture', firstName: 'First', lastName: 'Last',
+        email: 'fixture@example.org', role, status: 'ACTIVE',
+        createdAt: '2026-12-01T00:00:00Z',
+      });
+      harness.detectChanges();
+      expect(TestBed.inject(Router).url).toBe('/profile');
+      expect(harness.routeNativeElement?.tagName.toLowerCase()).toBe('app-main-layout');
+      expect(harness.routeNativeElement?.textContent).toContain('usr09.fixture');
+      http.expectNone(req => req.url.startsWith('/api/admin/users'));
+      http.verify();
+    });
+  }
 });

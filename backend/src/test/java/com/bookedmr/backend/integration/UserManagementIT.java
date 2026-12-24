@@ -38,6 +38,14 @@ class UserManagementIT {
     @Autowired AuthSessionRepository sessions;
     @Autowired AccessTokens access;
 
+    @Autowired org.springframework.transaction.PlatformTransactionManager usr09Manager;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.bookedmr.backend.audit.repository.AuditLogRepository usr09Audits;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.bookedmr.backend.booking.service.BookingCancellationService usr09Bookings;
+
     private final JsonMapper json = new JsonMapper();
 
     private MockMvc mvc;
@@ -1438,6 +1446,20 @@ class UserManagementIT {
             from public.account_activation_tokens
             where id = ?
             """, java.sql.Timestamp.class, tokenId));
+
+        // USR-09 GAP-03: a revoked link must fail at the real public endpoint.
+        assertUsr09RevokedLink("/api/auth/activate", raw);
+        em.flush();
+        em.clear();
+
+        assertEquals("PENDING_ACTIVATION", storedStatus(id));
+        assertEquals(prefix + "-activation-new@example.org", storedEmail(id));
+        assertTrue(jdbc.queryForObject("""
+            select password_hash is null from public.users where id = ?
+            """, Boolean.class, id));
+        assertNull(jdbc.queryForObject("""
+            select used_at from public.account_activation_tokens where id = ?
+            """, java.sql.Timestamp.class, tokenId));
     }
 
     // 21: เพิกถอน Password Reset Token เดิม
@@ -1451,10 +1473,14 @@ class UserManagementIT {
         var generator =
             new com.bookedmr.backend.auth.security.SecureTokenGenerator();
 
+        String raw = generator.generate();
+        String originalHash = jdbc.queryForObject(
+            "select password_hash from public.users where id = ?", String.class, id);
+
         var token =
             new com.bookedmr.backend.auth.entity.PasswordResetToken(
                 id,
-                generator.hash(generator.generate()),
+                generator.hash(raw),
                 Instant.now()
             );
 
@@ -1482,6 +1508,20 @@ class UserManagementIT {
             select used_at
             from public.password_reset_tokens
             where id = ?
+            """, java.sql.Timestamp.class, tokenId));
+
+        assertUsr09RevokedLink("/api/auth/reset-password", raw);
+        em.flush();
+        em.clear();
+
+        assertEquals("ACTIVE", storedStatus(id));
+        assertEquals(prefix + "-reset-new@example.org", storedEmail(id));
+        // Never print either password hash in assertion failures.
+        assertTrue(originalHash.equals(jdbc.queryForObject(
+            "select password_hash from public.users where id = ?",
+            String.class, id)), "Reset must not change the password");
+        assertNull(jdbc.queryForObject("""
+            select used_at from public.password_reset_tokens where id = ?
             """, java.sql.Timestamp.class, tokenId));
     }
 
@@ -2880,4 +2920,128 @@ class UserManagementIT {
         ).getStatus());
     }
 
+
+    // USR-09 GAP-03: real CSRF-protected public POST, not just a DB-field check.
+    private void assertUsr09RevokedLink(String path, String raw) throws Exception {
+        String body = "{\"token\":\"" + raw + "\",\"password\":\""
+                + UUID.randomUUID() + "\"}";
+        var response = managementPost(path, null, body, true);
+        assertEquals(400, response.getStatus());
+        assertEquals("INVALID_TOKEN",
+                json.readTree(response.getContentAsByteArray()).get("error").asString());
+    }
+
+    private long usr09LiveSessions(Long id) {
+        return jdbc.queryForObject("""
+            select count(*) from public.auth_sessions
+            where user_id = ? and revoked_at is null
+            """, Long.class, id);
+    }
+
+    private long usr09HistoryCount(Long booking) {
+        return jdbc.queryForObject("""
+            select count(*) from public.booking_history
+            where booking_id = ? and action = 'AUTO_CANCELLED'
+            """, Long.class, booking);
+    }
+
+    // Join the already-active test transaction. Assert the SERVICE marked it
+    // rollback-only BEFORE the test explicitly sets rollback-only / ends it.
+    private void usr09ProveRollback(Long id, Long booking) {
+        assertTrue(org.springframework.test.context.transaction.TestTransaction.isActive());
+        var tx = new org.springframework.transaction.support.TransactionTemplate(usr09Manager);
+        tx.executeWithoutResult(status -> {
+            assertTrue(status.isRollbackOnly(), "Mutation failed without marking transaction rollback-only");
+            status.setRollbackOnly();
+        });
+        var completed = new java.util.concurrent.atomic.AtomicInteger(-1);
+        org.springframework.transaction.support.TransactionSynchronizationManager
+            .registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCompletion(int status) { completed.set(status); }
+            });
+        org.springframework.test.context.transaction.TestTransaction.flagForRollback();
+        org.springframework.test.context.transaction.TestTransaction.end();
+        assertEquals(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK,
+                completed.get());
+        // No fixture or side-effect was committed. Reads on a new guarded transaction.
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            assertEquals(0L, jdbc.queryForObject(
+                "select count(*) from public.users where id = ?", Long.class, id).longValue());
+            assertEquals(0L, jdbc.queryForObject(
+                "select count(*) from public.auth_sessions where user_id = ?", Long.class, id).longValue());
+            assertEquals(0L, jdbc.queryForObject("""
+                select count(*) from public.audit_logs where module = 'M02'
+                  and entity_type = 'USER' and entity_id = ?
+                """, Long.class, id.toString()).longValue());
+            if (booking != null) {
+                assertEquals(0L, jdbc.queryForObject(
+                    "select count(*) from public.bookings where id = ?", Long.class, booking).longValue());
+                assertEquals(0L, usr09HistoryCount(booking));
+            }
+        });
+    }
+
+    @Test
+    void usr09EmailMutationRollsBackWhenAuditAppendFails() throws Exception {
+        Long id = fixture("-audfail", "Test", "Employee", "ACTIVE", false);
+        String oldToken = issueToken(id);
+        String oldEmail = storedEmail(id);
+        String newEmail = prefix + "-audit-new@example.org";
+        assertNotEquals(oldEmail, newEmail);
+        assertEquals(200, profileGet("/api/users/me", oldToken));
+        assertEquals(1L, usr09LiveSessions(id));
+
+        var injected = new java.util.concurrent.atomic.AtomicBoolean(false);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            // Flush actual changes first so the failure exercises real writes.
+            em.flush();
+            assertEquals(newEmail, storedEmail(id));
+            assertEquals(0L, usr09LiveSessions(id));
+            injected.set(true);
+            throw new IllegalStateException("USR09 synthetic audit append failure");
+        }).when(usr09Audits).append(org.mockito.ArgumentMatchers.any(
+                com.bookedmr.backend.audit.entity.AuditLog.class));
+
+        assertEquals(500, profilePatch(BASE + "/" + id + "/email", adminToken,
+                emailBody(newEmail), true).getStatus());
+        assertTrue(injected.get(), "Expected failure injection was not reached");
+        usr09ProveRollback(id, null);
+    }
+
+    @Test
+    void usr09DeactivationRollsBackWhenBookingCancellationFails() throws Exception {
+        Long id = fixture("-bkfail", "Test", "Employee", "ACTIVE", false);
+        String oldToken = issueToken(id);
+        Long room = statusTestRoom();
+        Long booking = statusTestBooking(id, room,
+                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Bangkok")).plusDays(1),
+                10, "CONFIRMED");
+        assertEquals("ACTIVE", storedStatus(id));
+        assertEquals("CONFIRMED", storedBookingStatus(booking));
+        assertEquals(0L, usr09HistoryCount(booking));
+        assertEquals(200, profileGet("/api/users/me", oldToken));
+        assertEquals(1L, usr09LiveSessions(id));
+
+        var injected = new java.util.concurrent.atomic.AtomicBoolean(false);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            // Execute the REAL cancellation and history insert, then fail.
+            assertEquals(1, ((Number) invocation.callRealMethod()).intValue());
+            em.flush();
+            assertEquals("CANCELLED", storedBookingStatus(booking));
+            assertEquals(1L, usr09HistoryCount(booking));
+            assertEquals(0L, usr09LiveSessions(id));
+            injected.set(true);
+            throw new IllegalStateException("USR09 synthetic booking cancellation failure");
+        }).when(usr09Bookings).cancelFutureBookings(
+                org.mockito.ArgumentMatchers.eq(id),
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(Instant.class));
+
+        assertEquals(500, profilePatch(BASE + "/" + id + "/status", adminToken,
+                statusBody("INACTIVE"), true).getStatus());
+        assertTrue(injected.get(), "Expected failure injection was not reached");
+        usr09ProveRollback(id, booking);
+    }
 }
