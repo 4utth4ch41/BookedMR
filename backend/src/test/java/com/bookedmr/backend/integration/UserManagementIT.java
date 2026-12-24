@@ -785,4 +785,822 @@ class UserManagementIT {
         assertEquals(401, after.getStatus());
     }
 
+
+    // ==========================================
+    // USR-04 Profile Management Tests
+    // ==========================================
+
+    private org.springframework.mock.web.MockHttpServletResponse
+            profilePatch(
+                String path,
+                String token,
+                String body,
+                boolean includeCsrf
+            ) throws Exception {
+
+        var request =
+            org.springframework.test.web.servlet.request
+                .MockMvcRequestBuilders.patch(path)
+                .secure(true)
+                .header("Authorization", "Bearer " + token)
+                .contentType("application/json")
+                .content(body);
+
+        if (includeCsrf) {
+            var csrf = mvc.perform(
+                get("/api/auth/csrf").secure(true)
+            ).andReturn().getResponse();
+
+            assertEquals(200, csrf.getStatus());
+
+            request.cookie(
+                csrf.getCookie("__Host-XSRF-TOKEN")
+            );
+
+            request.header(
+                "X-XSRF-TOKEN",
+                json.readTree(csrf.getContentAsByteArray())
+                    .get("token").asString()
+            );
+        }
+
+        return mvc.perform(request)
+                .andReturn().getResponse();
+    }
+
+    private int profileGet(String path, String token)
+            throws Exception {
+
+        return mvc.perform(
+            get(path).secure(true)
+                .header("Authorization", "Bearer " + token)
+        ).andReturn().getResponse().getStatus();
+    }
+
+    private String storedEmail(Long id) {
+        return jdbc.queryForObject(
+            "select email from public.users where id = ?",
+            String.class, id
+        );
+    }
+
+    private String emailBody(String email) {
+        return """
+            {
+                "email":"%s",
+                "reason":"Correct employee email",
+                "confirmed":true
+            }
+            """.formatted(email);
+    }
+
+    // 01: Employee อ่านโปรไฟล์ตนเอง
+    @Test
+    void readsOwnProfile() throws Exception {
+
+        Long id = fixture(
+            "-self", "Original", "Name", "ACTIVE", false
+        );
+
+        var response = mvc.perform(
+            get("/api/users/me").secure(true)
+                .header("Authorization",
+                    "Bearer " + issueToken(id))
+        ).andReturn().getResponse();
+
+        assertEquals(200, response.getStatus());
+
+        var data = json.readTree(
+            response.getContentAsByteArray()
+        );
+
+        assertEquals(id.longValue(), data.get("id").asLong());
+        assertEquals("Original", data.get("firstName").asString());
+        assertFalse(data.has("passwordHash"));
+        assertFalse(data.has("accessToken"));
+    }
+
+    // 02: Guest อ่านโปรไฟล์ไม่ได้
+    @Test
+    void rejectsGuestProfileAccess() throws Exception {
+        assertEquals(401, mvc.perform(
+            get("/api/users/me").secure(true)
+        ).andReturn().getResponse().getStatus());
+    }
+
+    // 03: Admin ดูรายละเอียด Employee
+    @Test
+    void adminReadsEmployeeDetail() throws Exception {
+
+        Long id = fixture(
+            "-detail", "Test", "Employee", "ACTIVE", false
+        );
+
+        var response = mvc.perform(
+            get(BASE + "/" + id).secure(true)
+                .header("Authorization", "Bearer " + adminToken)
+        ).andReturn().getResponse();
+
+        assertEquals(200, response.getStatus());
+
+        var data = json.readTree(
+            response.getContentAsByteArray()
+        );
+
+        assertEquals(id.longValue(),
+            data.get("profile").get("id").asLong());
+
+        assertFalse(data.get("locked").asBoolean());
+        assertFalse(data.get("profile").has("passwordHash"));
+    }
+
+    // 04: Employee ดูรายละเอียดผ่าน Admin API ไม่ได้
+    @Test
+    void rejectsEmployeeDetailAccess() throws Exception {
+
+        Long id = fixture(
+            "-denied", "Test", "Employee", "ACTIVE", false
+        );
+
+        assertEquals(403,
+            profileGet(BASE + "/" + id, issueToken(id)));
+    }
+
+    // 05: ไม่พบ User
+    @Test
+    void returnsNotFoundForMissingUser() throws Exception {
+
+        assertEquals(404,
+            profileGet(BASE + "/" + Long.MAX_VALUE, adminToken));
+    }
+
+    // 06: แก้ไขชื่อและนามสกุลตนเอง
+    @Test
+    void updatesOwnProfile() throws Exception {
+
+        Long id = fixture(
+            "-update", "Original", "Name", "ACTIVE", false
+        );
+
+        String oldEmail = storedEmail(id);
+        String token = issueToken(id);
+
+        var response = profilePatch(
+            "/api/users/me", token,
+            """
+            {"firstName":"สมชาย","lastName":"ใจดี"}
+            """, true
+        );
+
+        assertEquals(200, response.getStatus());
+
+        em.flush();
+        em.clear();
+
+        assertEquals("สมชาย", jdbc.queryForObject(
+            "select first_name from public.users where id = ?",
+            String.class, id
+        ));
+
+        assertEquals("ใจดี", jdbc.queryForObject(
+            "select last_name from public.users where id = ?",
+            String.class, id
+        ));
+
+        assertEquals(oldEmail, storedEmail(id));
+        assertEquals(200, profileGet("/api/users/me", token));
+    }
+
+    // 07: Admin แก้ไขชื่อ Employee
+    @Test
+    void adminUpdatesEmployeeProfile() throws Exception {
+
+        Long id = fixture(
+            "-edit", "Original", "Name", "ACTIVE", false
+        );
+
+        assertEquals(200, profilePatch(
+            BASE + "/" + id + "/profile",
+            adminToken,
+            """
+            {"firstName":"Updated","lastName":"Employee"}
+            """, true
+        ).getStatus());
+
+        em.flush();
+        em.clear();
+
+        assertEquals("Updated", jdbc.queryForObject(
+            "select first_name from public.users where id = ?",
+            String.class, id
+        ));
+    }
+
+    // 08: ป้องกัน PATCH ที่ไม่มี CSRF
+    @Test
+    void rejectsProfileUpdateWithoutCsrf() throws Exception {
+
+        Long id = fixture(
+            "-csrf", "Original", "Name", "ACTIVE", false
+        );
+
+        assertEquals(403, profilePatch(
+            "/api/users/me", issueToken(id),
+            """
+            {"firstName":"Updated","lastName":"Name"}
+            """, false
+        ).getStatus());
+    }
+
+    // 09: เปลี่ยนอีเมลโดย Admin และเพิกถอน Session
+    @Test
+    void emailChangeRevokesAllTargetSessions() throws Exception {
+
+        Long id = fixture(
+            "-email", "Test", "Employee", "ACTIVE", false
+        );
+
+        String firstSession = issueToken(id);
+        String secondSession = issueToken(id);
+        String email = prefix + "-new@example.org";
+
+        assertEquals(200,
+            profileGet("/api/users/me", firstSession));
+
+        assertEquals(200,
+            profileGet("/api/users/me", secondSession));
+
+        assertEquals(200, profilePatch(
+            BASE + "/" + id + "/email",
+            adminToken, emailBody(email), true
+        ).getStatus());
+
+        em.flush();
+        em.clear();
+
+        assertEquals(email, storedEmail(id));
+
+        assertEquals(401,
+            profileGet("/api/users/me", firstSession));
+
+        assertEquals(401,
+            profileGet("/api/users/me", secondSession));
+
+        assertEquals(200,
+            profileGet("/api/users/me", adminToken));
+
+        assertEquals(0L, jdbc.queryForObject("""
+            select count(*) from public.auth_sessions
+            where user_id = ? and revoked_at is null
+            """, Long.class, id).longValue());
+
+        assertEquals("ACTIVE", jdbc.queryForObject(
+            "select status from public.users where id = ?",
+            String.class, id
+        ));
+
+        assertEquals("EMPLOYEE", jdbc.queryForObject(
+            "select role from public.users where id = ?",
+            String.class, id
+        ));
+
+        assertEquals(1L, jdbc.queryForObject("""
+            select count(*) from public.audit_logs
+            where module = 'M02'
+              and event_type = 'EMPLOYEE_EMAIL_CHANGED'
+              and entity_id = ?
+              and outcome = 'SUCCESS'
+            """, Long.class, id.toString()).longValue());
+    }
+
+    // 10: เปลี่ยนอีเมล Pending Account ได้
+    @Test
+    void changesPendingAccountEmail() throws Exception {
+
+        Long id = fixture(
+            "-pending", "Test", "Pending",
+            "PENDING_ACTIVATION", false
+        );
+
+        String email = prefix + "-pending-new@example.org";
+
+        assertEquals(200, profilePatch(
+            BASE + "/" + id + "/email",
+            adminToken, emailBody(email), true
+        ).getStatus());
+
+        em.flush();
+        em.clear();
+
+        assertEquals(email, storedEmail(id));
+
+        assertEquals("PENDING_ACTIVATION", jdbc.queryForObject(
+            "select status from public.users where id = ?",
+            String.class, id
+        ));
+    }
+
+
+    // ==========================================
+    // USR-04 Final Security Verification
+    // ==========================================
+
+    // 11: ตรวจสอบชื่อที่ไม่ถูกต้อง
+    @Test
+    void rejectsInvalidProfileNames() throws Exception {
+
+        Long id = fixture(
+            "-names", "Original", "Name", "ACTIVE", false
+        );
+
+        String token = issueToken(id);
+
+        for (String body : java.util.List.of(
+            "{}",
+            "{\"firstName\":\"\",\"lastName\":\"Name\"}",
+            "{\"firstName\":\"   \",\"lastName\":\"Name\"}",
+            "{\"firstName\":\"Name\",\"lastName\":null}",
+            "{\"firstName\":\"" + "a".repeat(101)
+                + "\",\"lastName\":\"Name\"}"
+        )) {
+            assertEquals(400, profilePatch(
+                "/api/users/me", token, body, true
+            ).getStatus());
+        }
+
+        assertEquals("Original", jdbc.queryForObject(
+            "select first_name from public.users where id = ?",
+            String.class, id
+        ));
+    }
+
+    // 12: ป้องกัน Mass Assignment
+    @Test
+    void profileCannotChangeProtectedFields() throws Exception {
+
+        Long id = fixture(
+            "-mass", "Original", "Name", "ACTIVE", false
+        );
+
+        String email = storedEmail(id);
+
+        String username = jdbc.queryForObject(
+            "select username from public.users where id = ?",
+            String.class, id
+        );
+
+        String hash = jdbc.queryForObject(
+            "select password_hash from public.users where id = ?",
+            String.class, id
+        );
+
+        var response = profilePatch(
+            "/api/users/me", issueToken(id),
+            """
+            {
+                "firstName":"Updated",
+                "lastName":"Name",
+                "username":"unauthorized",
+                "email":"unauthorized@example.org",
+                "role":"ADMIN",
+                "status":"INACTIVE",
+                "passwordHash":"unauthorized"
+            }
+            """, true
+        );
+
+        assertTrue(response.getStatus() == 200
+                || response.getStatus() == 400);
+
+        em.flush();
+        em.clear();
+
+        assertEquals(email, storedEmail(id));
+
+        assertEquals(username, jdbc.queryForObject(
+            "select username from public.users where id = ?",
+            String.class, id
+        ));
+
+        assertEquals("EMPLOYEE", jdbc.queryForObject(
+            "select role from public.users where id = ?",
+            String.class, id
+        ));
+
+        assertEquals("ACTIVE", jdbc.queryForObject(
+            "select status from public.users where id = ?",
+            String.class, id
+        ));
+
+        assertTrue(hash.equals(jdbc.queryForObject(
+            "select password_hash from public.users where id = ?",
+            String.class, id
+        )));
+    }
+
+    // 13: Employee เรียก Admin Mutation API ไม่ได้
+    @Test
+    void employeeCannotUseAdminMutationApis() throws Exception {
+
+        Long id = fixture(
+            "-employee", "Test", "Employee", "ACTIVE", false
+        );
+
+        String token = issueToken(id);
+
+        assertEquals(403, profilePatch(
+            BASE + "/" + id + "/profile", token,
+            """
+            {"firstName":"Unauthorized","lastName":"Name"}
+            """, true
+        ).getStatus());
+
+        assertEquals(403, profilePatch(
+            BASE + "/" + id + "/email", token,
+            emailBody(prefix + "-denied@example.org"), true
+        ).getStatus());
+    }
+
+    // 14: Admin Account ไม่สามารถถูกแก้ไขผ่าน Employee API
+    @Test
+    void employeeApisCannotModifyAdminAccounts() throws Exception {
+
+        Long id = jdbc.queryForObject("""
+            select id from public.users
+            where role = 'ADMIN' and status = 'ACTIVE'
+            order by id limit 1
+            """, Long.class);
+
+        assertEquals(403, profilePatch(
+            BASE + "/" + id + "/profile", adminToken,
+            """
+            {"firstName":"Unauthorized","lastName":"Name"}
+            """, true
+        ).getStatus());
+
+        assertEquals(403, profilePatch(
+            BASE + "/" + id + "/email", adminToken,
+            emailBody(prefix + "-admin@example.org"), true
+        ).getStatus());
+    }
+
+    // 15: ตรวจสอบ Email Domain และรูปแบบ
+    @Test
+    void rejectsInvalidEmailAddresses() throws Exception {
+
+        Long id = fixture(
+            "-domain", "Test", "Employee", "ACTIVE", false
+        );
+
+        String oldEmail = storedEmail(id);
+
+        for (String email : java.util.List.of(
+            "invalid-email",
+            "employee@unauthorized.invalid",
+            "employee@sub.example.org",
+            ""
+        )) {
+            assertEquals(400, profilePatch(
+                BASE + "/" + id + "/email",
+                adminToken, emailBody(email), true
+            ).getStatus());
+        }
+
+        assertEquals(oldEmail, storedEmail(id));
+    }
+
+    // 16: ป้องกัน Email ซ้ำแบบ Case-insensitive
+    @Test
+    void rejectsDuplicateEmail() throws Exception {
+
+        Long first = fixture(
+            "-duplicate1", "First", "Employee", "ACTIVE", false
+        );
+
+        Long second = fixture(
+            "-duplicate2", "Second", "Employee", "ACTIVE", false
+        );
+
+        String oldEmail = storedEmail(first);
+
+        assertEquals(409, profilePatch(
+            BASE + "/" + first + "/email", adminToken,
+            emailBody(storedEmail(second)
+                .toUpperCase(java.util.Locale.ROOT)), true
+        ).getStatus());
+
+        assertEquals(oldEmail, storedEmail(first));
+    }
+
+    // 17: ไม่อนุญาตให้เปลี่ยน Email เป็นค่าเดิม
+    @Test
+    void rejectsUnchangedEmail() throws Exception {
+
+        Long id = fixture(
+            "-same", "Test", "Employee", "ACTIVE", false
+        );
+
+        assertEquals(409, profilePatch(
+            BASE + "/" + id + "/email",
+            adminToken, emailBody(storedEmail(id)), true
+        ).getStatus());
+    }
+
+    // 18: ต้องมีเหตุผลและ Confirmation
+    @Test
+    void requiresEmailChangeReasonAndConfirmation()
+            throws Exception {
+
+        Long id = fixture(
+            "-reason", "Test", "Employee", "ACTIVE", false
+        );
+
+        String email = prefix + "-reason-new@example.org";
+
+        for (String body : java.util.List.of(
+            """
+            {"email":"%s","confirmed":true}
+            """.formatted(email),
+            """
+            {"email":"%s","reason":"abc","confirmed":true}
+            """.formatted(email),
+            """
+            {"email":"%s","reason":"Valid reason","confirmed":false}
+            """.formatted(email),
+            """
+            {"email":"%s","reason":"Valid reason"}
+            """.formatted(email),
+            """
+            {"email":"%s","reason":"%s","confirmed":true}
+            """.formatted(email, "a".repeat(501))
+        )) {
+            assertEquals(400, profilePatch(
+                BASE + "/" + id + "/email",
+                adminToken, body, true
+            ).getStatus());
+        }
+    }
+
+    // 19: Email Change ไม่เปลี่ยน Account Status หรือ Login Lock
+    @Test
+    void emailChangePreservesStatusAndLock() throws Exception {
+
+        for (String status : java.util.List.of(
+            "ACTIVE", "SUSPENDED", "INACTIVE"
+        )) {
+
+            String suffix = status.toLowerCase(
+                java.util.Locale.ROOT
+            );
+
+            Long id = fixture(
+                "-" + suffix, "Test", "Employee", status, true
+            );
+
+            String email = prefix + "-new-" + suffix
+                + "@example.org";
+
+            assertEquals(200, profilePatch(
+                BASE + "/" + id + "/email",
+                adminToken, emailBody(email), true
+            ).getStatus());
+
+            em.flush();
+            em.clear();
+
+            assertEquals(status, jdbc.queryForObject(
+                "select status from public.users where id = ?",
+                String.class, id
+            ));
+
+            assertEquals(5, jdbc.queryForObject("""
+                select failed_attempts
+                from public.user_login_security
+                where user_id = ?
+                """, Integer.class, id).intValue());
+
+            assertNotNull(jdbc.queryForObject("""
+                select locked_at
+                from public.user_login_security
+                where user_id = ?
+                """, java.sql.Timestamp.class, id));
+
+            assertEquals(email, storedEmail(id));
+        }
+    }
+
+    // 20: เพิกถอน Activation Token เดิม
+    @Test
+    void emailChangeRevokesActivationToken() throws Exception {
+
+        Long id = fixture(
+            "-activation", "Test", "Pending",
+            "PENDING_ACTIVATION", false
+        );
+
+        var generator =
+            new com.bookedmr.backend.auth.security.SecureTokenGenerator();
+
+        String raw = generator.generate();
+
+        var token =
+            new com.bookedmr.backend.auth.entity.AccountActivationToken(
+                id,
+                generator.hash(raw),
+                com.bookedmr.backend.auth.enums
+                    .ActivationTokenPurpose.INITIAL_INVITATION,
+                null,
+                Instant.now()
+            );
+
+        em.persist(token);
+        em.flush();
+
+        Long tokenId = token.getId();
+
+        assertEquals(200, profilePatch(
+            BASE + "/" + id + "/email", adminToken,
+            emailBody(prefix + "-activation-new@example.org"),
+            true
+        ).getStatus());
+
+        em.flush();
+        em.clear();
+
+        assertNotNull(jdbc.queryForObject("""
+            select revoked_at
+            from public.account_activation_tokens
+            where id = ?
+            """, java.sql.Timestamp.class, tokenId));
+
+        assertNull(jdbc.queryForObject("""
+            select used_at
+            from public.account_activation_tokens
+            where id = ?
+            """, java.sql.Timestamp.class, tokenId));
+    }
+
+    // 21: เพิกถอน Password Reset Token เดิม
+    @Test
+    void emailChangeRevokesPasswordResetToken() throws Exception {
+
+        Long id = fixture(
+            "-reset", "Test", "Employee", "ACTIVE", false
+        );
+
+        var generator =
+            new com.bookedmr.backend.auth.security.SecureTokenGenerator();
+
+        var token =
+            new com.bookedmr.backend.auth.entity.PasswordResetToken(
+                id,
+                generator.hash(generator.generate()),
+                Instant.now()
+            );
+
+        em.persist(token);
+        em.flush();
+
+        Long tokenId = token.getId();
+
+        assertEquals(200, profilePatch(
+            BASE + "/" + id + "/email", adminToken,
+            emailBody(prefix + "-reset-new@example.org"),
+            true
+        ).getStatus());
+
+        em.flush();
+        em.clear();
+
+        assertNotNull(jdbc.queryForObject("""
+            select revoked_at
+            from public.password_reset_tokens
+            where id = ?
+            """, java.sql.Timestamp.class, tokenId));
+
+        assertNull(jdbc.queryForObject("""
+            select used_at
+            from public.password_reset_tokens
+            where id = ?
+            """, java.sql.Timestamp.class, tokenId));
+    }
+
+    // 22: เพิกถอน Refresh Token ทุก Session
+    @Test
+    void emailChangeRevokesRefreshTokens() throws Exception {
+
+        Long id = fixture(
+            "-refresh", "Test", "Employee", "ACTIVE", false
+        );
+
+        var generator =
+            new com.bookedmr.backend.auth.security.SecureTokenGenerator();
+
+        for (int i = 0; i < 2; i++) {
+
+            Instant now = Instant.now();
+
+            var session = sessions.save(
+                new AuthSession(id, now)
+            );
+
+            em.flush();
+
+            em.persist(
+                new com.bookedmr.backend.auth.entity.RefreshToken(
+                    session.getId(),
+                    generator.hash(generator.generate()),
+                    now,
+                    session.getExpiresAt()
+                )
+            );
+        }
+
+        em.flush();
+
+        assertEquals(200, profilePatch(
+            BASE + "/" + id + "/email", adminToken,
+            emailBody(prefix + "-refresh-new@example.org"),
+            true
+        ).getStatus());
+
+        em.flush();
+        em.clear();
+
+        assertEquals(2L, jdbc.queryForObject("""
+            select count(*)
+            from public.refresh_tokens r
+            join public.auth_sessions s
+                on s.id = r.session_id
+            where s.user_id = ?
+              and r.revoked_at is not null
+              and s.revoked_at is not null
+            """, Long.class, id).longValue());
+    }
+
+    // 23: คำขอที่ไม่ผ่าน Validation ต้องไม่เพิกถอน Session
+    @Test
+    void rejectedEmailChangePreservesSession() throws Exception {
+
+        Long id = fixture(
+            "-preserve", "Test", "Employee", "ACTIVE", false
+        );
+
+        String token = issueToken(id);
+        String oldEmail = storedEmail(id);
+
+        assertEquals(400, profilePatch(
+            BASE + "/" + id + "/email", adminToken,
+            emailBody("invalid@unauthorized.invalid"), true
+        ).getStatus());
+
+        assertEquals(oldEmail, storedEmail(id));
+        assertEquals(200, profileGet("/api/users/me", token));
+
+        assertEquals(0L, jdbc.queryForObject("""
+            select count(*) from public.audit_logs
+            where module = 'M02'
+              and event_type = 'EMPLOYEE_EMAIL_CHANGED'
+              and entity_id = ?
+              and outcome = 'SUCCESS'
+            """, Long.class, id.toString()).longValue());
+    }
+
+    // 24: ตรวจสอบ Audit Reason และไม่เก็บ Email ใน Metadata
+    @Test
+    void emailChangeAuditsReasonWithoutEmail() throws Exception {
+
+        Long id = fixture(
+            "-audit", "Test", "Employee", "ACTIVE", false
+        );
+
+        String oldEmail = storedEmail(id);
+        String newEmail = prefix + "-audit-new@example.org";
+
+        assertEquals(200, profilePatch(
+            BASE + "/" + id + "/email",
+            adminToken, emailBody(newEmail), true
+        ).getStatus());
+
+        em.flush();
+        em.clear();
+
+        String metadata = jdbc.queryForObject("""
+            select cast(metadata as text)
+            from public.audit_logs
+            where module = 'M02'
+              and event_type = 'EMPLOYEE_EMAIL_CHANGED'
+              and entity_id = ?
+              and outcome = 'SUCCESS'
+            """, String.class, id.toString());
+
+        assertNotNull(metadata);
+
+        assertEquals("Correct employee email",
+            json.readTree(metadata).get("reason").asString());
+
+        assertFalse(metadata.contains(oldEmail));
+        assertFalse(metadata.contains(newEmail));
+    }
+
 }

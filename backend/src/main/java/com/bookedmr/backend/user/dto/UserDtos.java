@@ -31,4 +31,49 @@ public final class UserDtos {
             long totalElements,
             int totalPages
     ) {}
+
+    // ข้อมูลโปรไฟล์ทั่วไป
+    public record UserProfile(
+            Long id,
+            String username,
+            String firstName,
+            String lastName,
+            String email,
+            UserRole role,
+            UserStatus status,
+            Instant createdAt
+    ) {}
+
+    // รายละเอียดสำหรับ Admin
+    public record UserDetail(
+            UserProfile profile,
+            Boolean locked,
+            Instant activatedAt,
+            Instant passwordChangedAt,
+            Instant statusChangedAt
+    ) {}
+
+    // อนุญาตให้แก้ไขเฉพาะชื่อและนามสกุล
+    public record ProfileUpdate(
+            String firstName,
+            String lastName
+    ) {
+        @Override
+        public String toString() {
+            return "ProfileUpdate[redacted]";
+        }
+    }
+
+    // การเปลี่ยนอีเมลต้องมีเหตุผลและการยืนยัน
+    public record EmailUpdate(
+            String email,
+            String reason,
+            Boolean confirmed
+    ) {
+        @Override
+        public String toString() {
+            return "EmailUpdate[redacted]";
+        }
+    }
+
 }

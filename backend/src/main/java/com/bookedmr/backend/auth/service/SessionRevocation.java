@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-class SessionRevocation {
+public class SessionRevocation {
     private final AuthSessionRepository sessions;
     private final RefreshTokenRepository refresh;
 

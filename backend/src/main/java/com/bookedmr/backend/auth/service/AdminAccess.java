@@ -14,14 +14,14 @@ import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
-class AdminAccess {
+public class AdminAccess {
     private final UserRepository users;
     private final AuthSessionRepository sessions;
     private final AuthSupport auth;
 
     // A request may have waited behind logout, account lock or a role change.
     // Serialize both accounts in ID order, then recheck the actor's live authority.
-    Optional<User> lock(Long actor, UUID sid, Long target, String event) {
+    public Optional<User> lock(Long actor, UUID sid, Long target, String event) {
         Optional<User> other = Optional.empty();
         if (target != null && target < actor) other = users.findLockedById(target);
         var admin = users.findLockedById(actor);

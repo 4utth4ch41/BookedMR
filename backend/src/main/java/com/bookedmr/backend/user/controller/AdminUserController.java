@@ -10,6 +10,15 @@ import com.bookedmr.backend.user.enums.UserRole;
 import com.bookedmr.backend.user.enums.UserStatus;
 import com.bookedmr.backend.user.service.UserQueryService;
 
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import com.bookedmr.backend.user.dto.UserDtos.*;
+import com.bookedmr.backend.user.service.UserProfileService;
+
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -18,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminUserController {
 
     private final UserQueryService userQueryService;
+    private final UserProfileService profiles;
 
     // ดึงรายชื่อผู้ใช้งาน พร้อมค้นหา กรอง และแบ่งหน้า
     @GetMapping
@@ -41,4 +51,41 @@ public class AdminUserController {
                 sort
         );
     }
+
+    @GetMapping("/{id}")
+    public UserDetail detail(
+            @AuthenticationPrincipal Jwt actor,
+            @PathVariable Long id
+    ) {
+        return profiles.detail(actorId(actor), sid(actor), id);
+    }
+
+    @PatchMapping("/{id}/profile")
+    public UserDetail updateProfile(
+            @AuthenticationPrincipal Jwt actor,
+            @PathVariable Long id,
+            @RequestBody ProfileUpdate request
+    ) {
+        return profiles.updateEmployee(
+                actorId(actor), sid(actor), id, request);
+    }
+
+    @PatchMapping("/{id}/email")
+    public UserDetail changeEmail(
+            @AuthenticationPrincipal Jwt actor,
+            @PathVariable Long id,
+            @RequestBody EmailUpdate request
+    ) {
+        return profiles.changeEmail(
+                actorId(actor), sid(actor), id, request);
+    }
+
+    private Long actorId(Jwt actor) {
+        return Long.valueOf(actor.getSubject());
+    }
+
+    private UUID sid(Jwt actor) {
+        return UUID.fromString(actor.getClaimAsString("sid"));
+    }
+
 }
