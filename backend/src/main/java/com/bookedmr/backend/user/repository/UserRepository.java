@@ -1,5 +1,12 @@
 package com.bookedmr.backend.user.repository;
 
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import com.bookedmr.backend.user.dto.UserDtos.UserSummary;
+import com.bookedmr.backend.user.enums.UserStatus;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -45,4 +52,69 @@ public interface UserRepository extends Repository<User, Long> {
     boolean existsByEmailIgnoreCase(@Param("email") String email);
 
     List<User> findByRole(UserRole role);
+
+    // ค้นหา กรอง และแบ่งหน้ารายชื่อผู้ใช้งาน
+    @Query(
+        value = """
+            select new com.bookedmr.backend.user.dto.UserDtos$UserSummary(
+                u.id,
+                u.username,
+                u.firstName,
+                u.lastName,
+                u.email,
+                u.role,
+                u.status,
+                case when s.lockedAt is not null
+                     then true else false end,
+                u.createdAt
+            )
+            from User u
+            left join UserLoginSecurity s on s.userId = u.id
+            where (
+                :pattern is null
+                or lower(u.username) like lower(:pattern) escape '!'
+                or lower(u.firstName) like lower(:pattern) escape '!'
+                or lower(u.lastName) like lower(:pattern) escape '!'
+                or lower(concat(concat(u.firstName, ' '), u.lastName))
+                    like lower(:pattern) escape '!'
+                or lower(u.email) like lower(:pattern) escape '!'
+            )
+            and (:role is null or u.role = :role)
+            and (:status is null or u.status = :status)
+            and (
+                :locked is null
+                or (:locked = true and s.lockedAt is not null)
+                or (:locked = false and s.lockedAt is null)
+            )
+            """,
+        countQuery = """
+            select count(u)
+            from User u
+            left join UserLoginSecurity s on s.userId = u.id
+            where (
+                :pattern is null
+                or lower(u.username) like lower(:pattern) escape '!'
+                or lower(u.firstName) like lower(:pattern) escape '!'
+                or lower(u.lastName) like lower(:pattern) escape '!'
+                or lower(concat(concat(u.firstName, ' '), u.lastName))
+                    like lower(:pattern) escape '!'
+                or lower(u.email) like lower(:pattern) escape '!'
+            )
+            and (:role is null or u.role = :role)
+            and (:status is null or u.status = :status)
+            and (
+                :locked is null
+                or (:locked = true and s.lockedAt is not null)
+                or (:locked = false and s.lockedAt is null)
+            )
+            """
+    )
+    Page<UserSummary> searchUsers(
+            @Param("pattern") String pattern,
+            @Param("role") UserRole role,
+            @Param("status") UserStatus status,
+            @Param("locked") Boolean locked,
+            Pageable pageable
+    );
+
 }
