@@ -143,6 +143,7 @@ describe('MainLayout', () => {
       '/home',
       '/schedule',
       '/my-bookings',
+      '/profile',
       '/change-password',
     ]);
   });

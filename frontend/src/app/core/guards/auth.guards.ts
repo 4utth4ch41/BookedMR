@@ -17,7 +17,8 @@ const returnPaths = new Set([
   '/home',
   '/schedule',
   '/my-bookings',
-  '/change-password',
+  '/profile',
+      '/change-password',
   '/admin/invitations',
   '/admin/users',
 ]);

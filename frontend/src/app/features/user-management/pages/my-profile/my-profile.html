@@ -1,0 +1,184 @@
+<section class="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+
+  <nav class="text-sm text-text-secondary">
+    <a routerLink="/home" class="hover:text-primary">
+      หน้าหลัก
+    </a>
+    <span class="mx-2">/</span>
+    ข้อมูลส่วนตัว
+  </nav>
+
+  <header>
+    <h1 class="text-2xl font-bold text-text-primary">
+      ข้อมูลส่วนตัว
+    </h1>
+    <p class="mt-1 text-sm text-text-secondary">
+      จัดการข้อมูลและความปลอดภัยของบัญชีผู้ใช้งาน
+    </p>
+  </header>
+
+  @if (error()) {
+    <div role="alert"
+         class="rounded-card border border-danger bg-danger-light p-4 text-sm text-danger">
+      {{ error() }}
+    </div>
+  }
+
+  @if (success()) {
+    <div role="status"
+         class="rounded-card bg-success-light p-4 text-sm text-success">
+      {{ success() }}
+    </div>
+  }
+
+  @if (loading()) {
+    <div role="status"
+         class="animate-pulse rounded-card border border-border bg-surface p-8">
+      กำลังโหลดข้อมูลบัญชี...
+    </div>
+  } @else if (profile(); as user) {
+
+    <div class="rounded-panel border border-border bg-surface p-6 shadow-card">
+      <div class="flex flex-wrap items-center gap-4">
+
+        <div class="flex h-16 w-16 items-center justify-center rounded-full bg-primary-light text-xl font-bold text-primary">
+          {{ user.firstName.slice(0, 1) }}{{ user.lastName.slice(0, 1) }}
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <h2 class="break-words text-xl font-semibold">
+            {{ user.firstName }} {{ user.lastName }}
+          </h2>
+
+          <p class="break-all text-sm text-text-secondary">
+            {{ user.username }}
+          </p>
+
+          <span class="mt-2 inline-block rounded-full bg-primary-light px-3 py-1 text-xs font-medium text-primary">
+            {{ user.role === 'ADMIN' ? 'ผู้ดูแลระบบ' : 'พนักงาน' }}
+          </span>
+        </div>
+
+      </div>
+    </div>
+
+    <form (ngSubmit)="save()"
+          class="space-y-5 rounded-panel border border-border bg-surface p-6 shadow-card">
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-semibold">ข้อมูลบัญชี</h2>
+
+        @if (!editing()) {
+          <button type="button"
+                  (click)="startEdit()"
+                  class="rounded-control border border-primary px-4 py-2 text-sm text-primary hover:bg-primary-light">
+            แก้ไขข้อมูล
+          </button>
+        }
+      </div>
+
+      <div class="grid gap-5 sm:grid-cols-2">
+
+        <label class="space-y-2 text-sm">
+          <span class="block font-medium">ชื่อ</span>
+          <input name="firstName"
+                 [ngModel]="firstName()"
+                 (ngModelChange)="firstName.set($event)"
+                 [readonly]="!editing()"
+                 [disabled]="saving()"
+                 class="w-full rounded-control border border-border px-3 py-3 read-only:bg-background">
+        </label>
+
+        <label class="space-y-2 text-sm">
+          <span class="block font-medium">นามสกุล</span>
+          <input name="lastName"
+                 [ngModel]="lastName()"
+                 (ngModelChange)="lastName.set($event)"
+                 [readonly]="!editing()"
+                 [disabled]="saving()"
+                 class="w-full rounded-control border border-border px-3 py-3 read-only:bg-background">
+        </label>
+
+        <div class="space-y-2 text-sm">
+          <p class="font-medium">ชื่อผู้ใช้งาน</p>
+          <p class="break-all rounded-control bg-background p-3">
+            {{ user.username }}
+          </p>
+        </div>
+
+        <div class="space-y-2 text-sm">
+          <p class="font-medium">อีเมล</p>
+          <p class="break-all rounded-control bg-background p-3">
+            {{ user.email }}
+          </p>
+        </div>
+
+        <div class="space-y-2 text-sm">
+          <p class="font-medium">สถานะบัญชี</p>
+          <p class="rounded-control bg-background p-3">
+            {{ user.status === 'ACTIVE' ? 'ใช้งานอยู่' : user.status }}
+          </p>
+        </div>
+
+        <div class="space-y-2 text-sm">
+          <p class="font-medium">วันที่สร้างบัญชี</p>
+          <p class="rounded-control bg-background p-3">
+            {{ user.createdAt | date:'dd/MM/yyyy HH:mm':'+0700' }}
+          </p>
+        </div>
+
+      </div>
+
+      <p class="text-xs text-text-secondary">
+        สามารถแก้ไขได้เฉพาะชื่อและนามสกุล
+        หากต้องการเปลี่ยนอีเมล กรุณาติดต่อผู้ดูแลระบบ
+      </p>
+
+      @if (editing()) {
+        <div class="flex flex-wrap justify-end gap-3 border-t border-border pt-4">
+
+          <button type="button"
+                  (click)="cancel()"
+                  [disabled]="saving()"
+                  class="rounded-control border border-border px-5 py-2 text-sm disabled:opacity-50">
+            ยกเลิก
+          </button>
+
+          <button type="submit"
+                  [disabled]="saving()"
+                  class="rounded-control bg-primary px-5 py-2 text-sm text-white hover:bg-primary-hover disabled:opacity-50">
+            {{ saving() ? 'กำลังบันทึก...' : 'บันทึกข้อมูล' }}
+          </button>
+
+        </div>
+      }
+
+    </form>
+
+    <section class="rounded-panel border border-border bg-surface p-6 shadow-card">
+      <h2 class="font-semibold">ความปลอดภัยบัญชี</h2>
+
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium">รหัสผ่าน</p>
+          <p class="mt-1 text-xs text-text-secondary">
+            เมื่อเปลี่ยนรหัสผ่าน ระบบจะให้เข้าสู่ระบบใหม่
+          </p>
+        </div>
+
+        <a routerLink="/change-password"
+           class="rounded-control border border-primary px-4 py-2 text-sm text-primary hover:bg-primary-light">
+          เปลี่ยนรหัสผ่าน
+        </a>
+      </div>
+    </section>
+
+  } @else {
+    <button type="button"
+            (click)="load()"
+            class="rounded-control bg-primary px-4 py-2 text-sm text-white">
+      โหลดข้อมูลใหม่
+    </button>
+  }
+
+</section>

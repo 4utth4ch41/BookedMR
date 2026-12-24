@@ -153,6 +153,7 @@ export class Login {
       '/home',
       '/schedule',
       '/my-bookings',
+      '/profile',
       '/change-password',
       '/admin/invitations',
       '/admin/users',

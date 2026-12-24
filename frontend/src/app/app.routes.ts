@@ -86,6 +86,14 @@ export const routes: Routes = [
             .then(m => m.MyBookings),
       },
       {
+        path: 'profile',
+        runGuardsAndResolvers: 'always',
+        title: 'ข้อมูลส่วนตัว | BookedMR',
+        loadComponent: () =>
+          import('./features/user-management/pages/my-profile/my-profile')
+            .then(m => m.MyProfile),
+      },
+      {
         path: 'change-password',
         runGuardsAndResolvers: 'always',
         title: 'เปลี่ยนรหัสผ่าน | BookedMR',

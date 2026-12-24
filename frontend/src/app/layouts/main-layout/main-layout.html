@@ -124,6 +124,10 @@
     </nav>
 
     <ng-template #accountLinks>
+      <a routerLink="/profile" (click)="closeMobileMenu()"
+         class="block rounded-control px-4 py-3 text-sm hover:bg-primary-light hover:text-primary">
+        ข้อมูลส่วนตัว
+      </a>
       <a routerLink="/change-password" (click)="closeMobileMenu()"
          class="block rounded-control px-4 py-3 text-sm hover:bg-primary-light hover:text-primary">
         เปลี่ยนรหัสผ่าน
