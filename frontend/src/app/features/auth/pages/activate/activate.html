@@ -1,12 +1,230 @@
-<section class="rounded-panel border border-border
-                bg-surface p-6 shadow-panel sm:p-8">
+<section class="w-full">
 
-  <h1 class="text-2xl font-bold text-text-primary">
-    เปิดใช้งานบัญชี
-  </h1>
+  <!-- Page Header -->
+  <div class="mb-8 text-center">
+    <div class="mx-auto mb-5 flex size-14 items-center
+                justify-center rounded-panel bg-primary-light
+                text-primary">
 
-  <p class="mt-2 text-sm text-text-secondary">
-    หน้าจอนี้อยู่ระหว่างการพัฒนา
-  </p>
+      <svg xmlns="http://www.w3.org/2000/svg"
+           width="28" height="28"
+           viewBox="0 0 24 24"
+           fill="none" stroke="currentColor"
+           stroke-width="1.8"
+           stroke-linecap="round"
+           stroke-linejoin="round"
+           aria-hidden="true">
+        <rect x="3" y="11" width="18" height="11" rx="2"/>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        <path d="M12 15v3"/>
+      </svg>
+
+    </div>
+
+    <h1 class="text-2xl font-bold text-text-primary">
+      เปิดใช้งานบัญชี
+    </h1>
+
+    <p class="mt-2 text-sm text-text-secondary">
+      ตั้งรหัสผ่านเพื่อเริ่มต้นใช้งาน BookedMR
+    </p>
+  </div>
+
+  @if (isSuccess()) {
+
+    <div role="status"
+         class="rounded-card border border-success/20
+                bg-success-light p-5 text-center">
+
+      <h2 class="font-semibold text-success">
+        เปิดใช้งานบัญชีสำเร็จ
+      </h2>
+
+      <p class="mt-2 text-sm text-text-secondary">
+        คุณสามารถเข้าสู่ระบบด้วยชื่อผู้ใช้
+        และรหัสผ่านที่กำหนดได้แล้ว
+      </p>
+    </div>
+
+  } @else if (!hasToken()) {
+
+    <!-- Invalid or missing token -->
+    <div role="alert"
+         class="rounded-card border border-danger/20
+                bg-danger-light p-5">
+
+      <h2 class="font-semibold text-danger">
+        ไม่สามารถเปิดใช้งานบัญชีได้
+      </h2>
+
+      <p class="mt-2 text-sm leading-relaxed
+                text-text-secondary">
+        {{ errorMessage() ||
+          'ไม่พบลิงก์เปิดใช้งานบัญชีหรือลิงก์มีรูปแบบไม่ถูกต้อง กรุณาติดต่อผู้ดูแลระบบเพื่อขอลิงก์ใหม่' }}
+      </p>
+    </div>
+
+  } @else {
+
+    <form [formGroup]="form"
+          (ngSubmit)="onSubmit()"
+          class="space-y-5"
+          novalidate>
+
+      <!-- New Password -->
+      <div>
+        <label for="password"
+               class="mb-2 block text-sm font-semibold
+                      text-text-primary">
+          รหัสผ่านใหม่
+        </label>
+
+        <div class="relative">
+          <input id="password"
+                 formControlName="password"
+                 [type]="showPassword() ? 'text' : 'password'"
+                 autocomplete="new-password"
+                 placeholder="กรอกรหัสผ่านใหม่"
+                 aria-describedby="password-rules"
+                 [attr.aria-invalid]="
+                   form.controls.password.touched &&
+                   form.controls.password.invalid"
+                 class="h-12 w-full rounded-control border
+                        border-border bg-surface px-4 pr-16
+                        text-sm outline-none
+                        focus:border-primary focus:ring-2
+                        focus:ring-primary/20"/>
+
+          <button type="button"
+                  (click)="togglePassword()" [disabled]="isLoading()"
+                  [attr.aria-pressed]="showPassword()"
+                  [attr.aria-label]="showPassword()
+                    ? 'ซ่อนรหัสผ่านใหม่'
+                    : 'แสดงรหัสผ่านใหม่'"
+                  class="absolute inset-y-0 right-3
+                         text-xs font-medium text-primary">
+            {{ showPassword() ? 'ซ่อน' : 'แสดง' }}
+          </button>
+        </div>
+
+        @if (form.controls.password.touched) {
+          @if (form.controls.password.hasError('required')) {
+            <p class="mt-2 text-xs text-danger">
+              กรุณากรอกรหัสผ่านใหม่
+            </p>
+          } @else if (
+            form.controls.password.hasError('passwordLength')
+          ) {
+            <p class="mt-2 text-xs text-danger">
+              รหัสผ่านต้องมีความยาว 15–128 ตัวอักษร
+            </p>
+          }
+        }
+      </div>
+
+      <!-- Confirm Password -->
+      <div>
+        <label for="confirmPassword"
+               class="mb-2 block text-sm font-semibold
+                      text-text-primary">
+          ยืนยันรหัสผ่าน
+        </label>
+
+        <div class="relative">
+          <input id="confirmPassword"
+                 formControlName="confirmPassword"
+                 [type]="showConfirmPassword()
+                   ? 'text' : 'password'"
+                 autocomplete="new-password"
+                 placeholder="กรอกรหัสผ่านอีกครั้ง"
+                 [attr.aria-invalid]="
+                   form.controls.confirmPassword.touched &&
+                   (form.controls.confirmPassword.invalid ||
+                    form.hasError('passwordMismatch'))"
+                 class="h-12 w-full rounded-control border
+                        border-border bg-surface px-4 pr-16
+                        text-sm outline-none
+                        focus:border-primary focus:ring-2
+                        focus:ring-primary/20"/>
+
+          <button type="button"
+                  (click)="toggleConfirmPassword()" [disabled]="isLoading()"
+                  [attr.aria-pressed]="showConfirmPassword()"
+                  [attr.aria-label]="showConfirmPassword()
+                    ? 'ซ่อนการยืนยันรหัสผ่าน'
+                    : 'แสดงการยืนยันรหัสผ่าน'"
+                  class="absolute inset-y-0 right-3
+                         text-xs font-medium text-primary">
+            {{ showConfirmPassword() ? 'ซ่อน' : 'แสดง' }}
+          </button>
+        </div>
+
+        @if (form.controls.confirmPassword.touched) {
+          @if (
+            form.controls.confirmPassword.hasError('required')
+          ) {
+            <p class="mt-2 text-xs text-danger">
+              กรุณายืนยันรหัสผ่าน
+            </p>
+          } @else if (form.hasError('passwordMismatch')) {
+            <p class="mt-2 text-xs text-danger">
+              รหัสผ่านทั้งสองช่องไม่ตรงกัน
+            </p>
+          }
+        }
+      </div>
+
+      <!-- Password Requirements -->
+      <div id="password-rules"
+           class="rounded-card border border-primary/10
+                  bg-primary-light p-4">
+
+        <h2 class="mb-2 text-sm font-semibold text-primary">
+          ข้อกำหนดรหัสผ่าน
+        </h2>
+
+        <ul class="list-disc space-y-1.5 pl-4 text-xs
+                   leading-relaxed text-text-secondary">
+          <li>ความยาว 15–128 ตัวอักษร</li>
+          <li>รหัสผ่านทั้งสองช่องต้องตรงกัน</li>
+          <li>ไม่ใช้รหัสผ่านที่ระบบตรวจพบว่าไม่ปลอดภัย</li>
+        </ul>
+      </div>
+
+      <!-- API Error Feedback -->
+      @if (errorMessage()) {
+        <div role="alert"
+             class="rounded-control border border-danger/20
+                    bg-danger-light p-4 text-sm text-danger">
+          {{ errorMessage() }}
+        </div>
+      }
+
+      <!-- Submit -->
+      <button type="submit"
+              [disabled]="isLoading()"
+              [attr.aria-busy]="isLoading()"
+              [class.opacity-60]="isLoading()"
+              [class.cursor-not-allowed]="isLoading()"
+              class="h-12 w-full rounded-control bg-primary
+                     text-sm font-semibold text-white
+                     transition-colors hover:bg-primary-hover">
+        {{ isLoading()
+          ? 'กำลังเปิดใช้งานบัญชี...'
+          : 'เปิดใช้งานบัญชี' }}
+      </button>
+
+    </form>
+
+  }
+
+  <!-- Back to Login -->
+  <div class="mt-6 text-center">
+    <a routerLink="/login"
+       class="text-sm font-medium text-primary
+              hover:underline">
+      กลับไปหน้าเข้าสู่ระบบ
+    </a>
+  </div>
 
 </section>

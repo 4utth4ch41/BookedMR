@@ -51,8 +51,6 @@
 
       <form [formGroup]="invitationForm"
             (ngSubmit)="onSubmit()"
-            (input)="preview.set(null)"
-            (change)="preview.set(null)"
             class="space-y-6"
             novalidate>
 
@@ -278,6 +276,8 @@
 
           <button type="button"
                   (click)="resetForm()"
+                  [disabled]="isLoading() || isResending()"
+                  [class.opacity-50]="isLoading() || isResending()"
                   class="h-11 rounded-control
                          border border-border px-5
                          text-sm font-medium text-text-secondary
@@ -286,6 +286,9 @@
           </button>
 
           <button type="submit"
+                  [disabled]="isLoading() || isResending() || !!createdUser()"
+                  [attr.aria-busy]="isLoading()"
+                  [class.opacity-50]="isLoading() || isResending() || !!createdUser()"
                   class="flex h-11 items-center justify-center
                          gap-2 rounded-control bg-primary px-6
                          text-sm font-semibold text-white
@@ -295,7 +298,9 @@
                  class="h-4 w-4"
                  aria-hidden="true"></svg>
 
-            ส่งคำเชิญ
+            {{ isLoading()
+              ? 'กำลังส่งคำเชิญ...'
+              : 'ส่งคำเชิญ' }}
 
           </button>
 
@@ -303,45 +308,94 @@
 
       </form>
 
-      <!-- Temporary Development Preview -->
-      @if (preview(); as data) {
+      <!-- API Error Feedback -->
+      @if (errorMessage()) {
+        <div role="alert"
+             class="mt-6 rounded-card border border-danger/20
+                    bg-danger-light p-4 text-sm text-danger">
+          {{ errorMessage() }}
+        </div>
+      }
 
-        <div role="status"
-             class="mt-6 rounded-card border border-primary/20
-                    bg-primary-light p-4">
+      <!-- Invitation Result -->
+      @if (createdUser(); as user) {
 
-          <h3 class="text-sm font-semibold text-primary">
-            ตรวจสอบข้อมูลคำเชิญ
+        <div class="mt-6 rounded-card border border-success/20
+                    bg-success-light p-5">
+
+          <h3 class="font-semibold text-success">
+            สร้างบัญชีสำเร็จ
           </h3>
 
-          <dl class="mt-3 space-y-2 break-all text-sm">
+          <p class="mt-2 text-sm text-text-secondary">
+            สถานะบัญชี: รอเปิดใช้งาน
+          </p>
+
+          <dl class="mt-4 space-y-2 break-all text-sm">
+
             <div>
               <dt class="inline font-medium">ชื่อ:</dt>
               <dd class="inline">
-                {{ data.firstName }} {{ data.lastName }}
+                {{ user.data.firstName }} {{ user.data.lastName }}
               </dd>
             </div>
 
             <div>
               <dt class="inline font-medium">ชื่อผู้ใช้:</dt>
-              <dd class="inline">{{ data.username }}</dd>
+              <dd class="inline">{{ user.data.username }}</dd>
             </div>
 
             <div>
               <dt class="inline font-medium">อีเมล:</dt>
-              <dd class="inline">{{ data.email }}</dd>
+              <dd class="inline">{{ user.data.email }}</dd>
             </div>
 
             <div>
               <dt class="inline font-medium">สิทธิ์:</dt>
-              <dd class="inline">{{ data.role }}</dd>
+              <dd class="inline">{{ user.data.role }}</dd>
             </div>
+
           </dl>
 
+          @if (successMessage()) {
+            <p role="status"
+               class="mt-4 text-sm font-medium text-success">
+              {{ successMessage() }}
+            </p>
+          }
+
           <p class="mt-3 text-xs text-text-secondary">
-            ข้อมูลผ่านการตรวจสอบเบื้องต้น
-            ยังไม่ได้สร้างบัญชีหรือส่งอีเมลจริง
+            การสร้างบัญชีสำเร็จไม่ได้ยืนยันว่า
+            ผู้ใช้งานได้รับอีเมลแล้ว
           </p>
+
+          <div class="mt-5 flex flex-wrap gap-3">
+
+            <button type="button"
+                    (click)="resendInvitation()"
+                    [disabled]="isResending() || isLoading()"
+                    [attr.aria-busy]="isResending()"
+                    class="rounded-control border border-primary
+                           px-4 py-2 text-sm font-medium text-primary
+                           hover:bg-primary-light
+                           disabled:cursor-not-allowed
+                           disabled:opacity-50">
+              {{ isResending()
+                ? 'กำลังส่งคำเชิญใหม่...'
+                : 'ส่งคำเชิญใหม่' }}
+            </button>
+
+            <button type="button"
+                    (click)="resetForm()"
+                    [disabled]="isResending() || isLoading()"
+                    class="rounded-control bg-primary px-4 py-2
+                           text-sm font-medium text-white
+                           hover:bg-primary-hover
+                           disabled:opacity-50">
+              เชิญผู้ใช้งานคนถัดไป
+            </button>
+
+          </div>
 
         </div>
 
