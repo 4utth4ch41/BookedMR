@@ -1603,4 +1603,512 @@ class UserManagementIT {
         assertFalse(metadata.contains(newEmail));
     }
 
+
+    // ==========================================
+    // USR-05 Account Status Management
+    // ==========================================
+
+    private String statusBody(String status) {
+        return """
+            {
+                "status":"%s",
+                "reason":"Account management request",
+                "confirmed":true
+            }
+            """.formatted(status);
+    }
+
+    private int changeStatus(Long id, String status)
+            throws Exception {
+
+        int result = profilePatch(
+            BASE + "/" + id + "/status",
+            adminToken,
+            statusBody(status),
+            true
+        ).getStatus();
+
+        if (result == 200) {
+            em.flush();
+            em.clear();
+        }
+
+        return result;
+    }
+
+    private String storedStatus(Long id) {
+        return jdbc.queryForObject(
+            "select status from public.users where id = ?",
+            String.class, id
+        );
+    }
+
+    // 01: Suspend และ Restore บัญชี
+    @Test
+    void suspendsAndRestoresEmployee() throws Exception {
+
+        Long id = fixture(
+            "-suspend", "Test", "Employee", "ACTIVE", false
+        );
+
+        String token = issueToken(id);
+
+        assertEquals(200, changeStatus(id, "SUSPENDED"));
+        assertEquals("SUSPENDED", storedStatus(id));
+
+        assertEquals(401,
+            profileGet("/api/users/me", token));
+
+        assertEquals(200, changeStatus(id, "ACTIVE"));
+        assertEquals("ACTIVE", storedStatus(id));
+
+        // Session เก่าต้องไม่กลับมาใช้งานได้
+        assertEquals(401,
+            profileGet("/api/users/me", token));
+
+        assertEquals(200,
+            profileGet("/api/users/me", issueToken(id)));
+    }
+
+    // 02: Deactivate และ Reactivate บัญชีเดิม
+    @Test
+    void deactivatesAndReactivatesEmployee() throws Exception {
+
+        Long id = fixture(
+            "-deactivate", "Test", "Employee", "ACTIVE", false
+        );
+
+        String email = storedEmail(id);
+        String hash = jdbc.queryForObject(
+            "select password_hash from public.users where id = ?",
+            String.class, id
+        );
+
+        String token = issueToken(id);
+
+        assertEquals(200, changeStatus(id, "INACTIVE"));
+        assertEquals("INACTIVE", storedStatus(id));
+
+        assertEquals(401,
+            profileGet("/api/users/me", token));
+
+        assertEquals(200, changeStatus(id, "ACTIVE"));
+        assertEquals("ACTIVE", storedStatus(id));
+
+        assertEquals(email, storedEmail(id));
+
+        assertTrue(hash.equals(jdbc.queryForObject(
+            "select password_hash from public.users where id = ?",
+            String.class, id
+        )));
+
+        assertEquals(401,
+            profileGet("/api/users/me", token));
+    }
+
+    // 03: ปิดบัญชีจาก SUSPENDED
+    @Test
+    void deactivatesSuspendedEmployee() throws Exception {
+
+        Long id = fixture(
+            "-suspended", "Test", "Employee",
+            "SUSPENDED", false
+        );
+
+        assertEquals(200, changeStatus(id, "INACTIVE"));
+        assertEquals("INACTIVE", storedStatus(id));
+    }
+
+    // 04: ยกเลิก Pending และคืนสถานะ Pending
+    @Test
+    void cancelsAndRestoresPendingAccount() throws Exception {
+
+        Long id = fixture(
+            "-pending-status", "Test", "Pending",
+            "PENDING_ACTIVATION", false
+        );
+
+        assertEquals(200, changeStatus(id, "INACTIVE"));
+        assertEquals("INACTIVE", storedStatus(id));
+
+        assertEquals(200,
+            changeStatus(id, "PENDING_ACTIVATION"));
+
+        assertEquals("PENDING_ACTIVATION", storedStatus(id));
+
+        assertNull(jdbc.queryForObject(
+            "select activated_at from public.users where id = ?",
+            java.sql.Timestamp.class, id
+        ));
+    }
+
+    // 05: ห้ามเปิดบัญชีที่ไม่เคย Activate เป็น ACTIVE
+    @Test
+    void rejectsActivationByStatusApi() throws Exception {
+
+        Long id = fixture(
+            "-bad-activate", "Test", "Pending",
+            "INACTIVE", false
+        );
+
+        assertEquals(409, changeStatus(id, "ACTIVE"));
+        assertEquals("INACTIVE", storedStatus(id));
+    }
+
+    // 06: ห้ามเปลี่ยนสถานะผิด Transition
+    @Test
+    void rejectsInvalidStatusTransitions() throws Exception {
+
+        Long id = fixture(
+            "-transition", "Test", "Employee", "ACTIVE", false
+        );
+
+        assertEquals(409,
+            changeStatus(id, "PENDING_ACTIVATION"));
+
+        assertEquals(409,
+            changeStatus(id, "ACTIVE"));
+
+        assertEquals("ACTIVE", storedStatus(id));
+    }
+
+    // 07: Employee ไม่มีสิทธิ์เปลี่ยนสถานะ
+    @Test
+    void employeeCannotChangeAccountStatus() throws Exception {
+
+        Long id = fixture(
+            "-denied-status", "Test", "Employee",
+            "ACTIVE", false
+        );
+
+        assertEquals(403, profilePatch(
+            BASE + "/" + id + "/status",
+            issueToken(id),
+            statusBody("SUSPENDED"),
+            true
+        ).getStatus());
+
+        assertEquals("ACTIVE", storedStatus(id));
+    }
+
+    // 08: ห้ามเปลี่ยนสถานะ Admin
+    @Test
+    void cannotChangeAdminAccountStatus() throws Exception {
+
+        Long id = jdbc.queryForObject("""
+            select id from public.users
+            where role = 'ADMIN' and status = 'ACTIVE'
+            order by id limit 1
+            """, Long.class);
+
+        assertEquals(403, changeStatus(id, "SUSPENDED"));
+        assertEquals("ACTIVE", storedStatus(id));
+    }
+
+    // 09: ตรวจสอบ Reason และ Confirmation
+    @Test
+    void requiresStatusReasonAndConfirmation()
+            throws Exception {
+
+        Long id = fixture(
+            "-status-reason", "Test", "Employee",
+            "ACTIVE", false
+        );
+
+        for (String body : java.util.List.of(
+            "{}",
+            """
+            {"status":"SUSPENDED","confirmed":true}
+            """,
+            """
+            {"status":"SUSPENDED","reason":"abc","confirmed":true}
+            """,
+            """
+            {"status":"SUSPENDED","reason":"Valid reason","confirmed":false}
+            """,
+            """
+            {"status":"UNKNOWN","reason":"Valid reason","confirmed":true}
+            """
+        )) {
+            assertEquals(400, profilePatch(
+                BASE + "/" + id + "/status",
+                adminToken, body, true
+            ).getStatus());
+        }
+
+        assertEquals("ACTIVE", storedStatus(id));
+    }
+
+    // 10: ต้องมี CSRF Token
+    @Test
+    void statusChangeRequiresCsrf() throws Exception {
+
+        Long id = fixture(
+            "-status-csrf", "Test", "Employee",
+            "ACTIVE", false
+        );
+
+        assertEquals(403, profilePatch(
+            BASE + "/" + id + "/status",
+            adminToken,
+            statusBody("SUSPENDED"),
+            false
+        ).getStatus());
+    }
+
+    // 11: การเปลี่ยนสถานะต้องไม่ปลด Login Lock
+    @Test
+    void statusChangePreservesLoginLock() throws Exception {
+
+        Long id = fixture(
+            "-status-lock", "Test", "Employee",
+            "ACTIVE", true
+        );
+
+        assertEquals(200, changeStatus(id, "SUSPENDED"));
+        assertEquals(200, changeStatus(id, "ACTIVE"));
+
+        assertEquals(5, jdbc.queryForObject("""
+            select failed_attempts
+            from public.user_login_security
+            where user_id = ?
+            """, Integer.class, id).intValue());
+
+        assertNotNull(jdbc.queryForObject("""
+            select locked_at
+            from public.user_login_security
+            where user_id = ?
+            """, java.sql.Timestamp.class, id));
+    }
+
+    // 12: ตรวจสอบ Audit Log
+    @Test
+    void statusChangeCreatesAuditLog() throws Exception {
+
+        Long id = fixture(
+            "-status-audit", "Test", "Employee",
+            "ACTIVE", false
+        );
+
+        assertEquals(200, changeStatus(id, "SUSPENDED"));
+
+        String metadata = jdbc.queryForObject("""
+            select cast(metadata as text)
+            from public.audit_logs
+            where module = 'M02'
+              and event_type = 'EMPLOYEE_SUSPENDED'
+              and entity_id = ?
+              and outcome = 'SUCCESS'
+            """, String.class, id.toString());
+
+        var data = json.readTree(metadata);
+
+        assertEquals("ACTIVE",
+            data.get("previousStatus").asString());
+
+        assertEquals("SUSPENDED",
+            data.get("newStatus").asString());
+
+        assertEquals("Account management request",
+            data.get("reason").asString());
+    }
+
+    // สร้างห้องประชุมจำลองใน Test Transaction เท่านั้น
+    private Long statusTestRoom() {
+
+        Long building = jdbc.queryForObject("""
+            insert into public.buildings (code, name)
+            values (?, 'Test Building')
+            returning id
+            """, Long.class, prefix + "-building");
+
+        Long floor = jdbc.queryForObject("""
+            insert into public.floors (
+                building_id, code, name
+            )
+            values (?, 'F1', 'Test Floor')
+            returning id
+            """, Long.class, building);
+
+        return jdbc.queryForObject("""
+            insert into public.meeting_rooms (
+                floor_id, code, name, capacity
+            )
+            values (?, 'R1', 'Test Room', 10)
+            returning id
+            """, Long.class, floor);
+    }
+
+    // สร้างรายการจองจำลองโดยใช้เวลา Asia/Bangkok
+    private Long statusTestBooking(
+            Long user,
+            Long room,
+            java.time.LocalDate date,
+            int hour,
+            String status
+    ) {
+
+        var zone = java.time.ZoneId.of("Asia/Bangkok");
+
+        var start = date.atTime(hour, 0)
+                .atZone(zone).toInstant();
+
+        var end = start.plusSeconds(1800);
+
+        Long policy = jdbc.queryForObject("""
+            select id from public.booking_quota_policies
+            order by effective_from limit 1
+            """, Long.class);
+
+        return jdbc.queryForObject("""
+            insert into public.bookings (
+                user_id, room_id, quota_policy_id,
+                booking_date, start_at, end_at,
+                title, participant_count, status
+            )
+            values (?, ?, ?, ?, ?, ?, 'Test Booking', 2, ?)
+            returning id
+            """,
+            Long.class,
+            user, room, policy,
+            java.sql.Date.valueOf(date),
+            java.sql.Timestamp.from(start),
+            java.sql.Timestamp.from(end),
+            status
+        );
+    }
+
+    private String storedBookingStatus(Long id) {
+        return jdbc.queryForObject(
+            "select status from public.bookings where id = ?",
+            String.class, id
+        );
+    }
+
+    // 13: Suspend ต้องรักษารายการจอง
+    @Test
+    void suspendPreservesFutureBookings() throws Exception {
+
+        Long id = fixture(
+            "-booking-suspend", "Test", "Employee",
+            "ACTIVE", false
+        );
+
+        Long room = statusTestRoom();
+
+        var tomorrow = java.time.LocalDate.now(
+            java.time.ZoneId.of("Asia/Bangkok")
+        ).plusDays(1);
+
+        Long booking = statusTestBooking(
+            id, room, tomorrow, 10, "CONFIRMED"
+        );
+
+        assertEquals(200, changeStatus(id, "SUSPENDED"));
+
+        assertEquals("CONFIRMED",
+            storedBookingStatus(booking));
+    }
+
+    // 14: Deactivate ยกเลิกเฉพาะรายการจองในอนาคต
+    @Test
+    void deactivateCancelsOnlyFutureBookings()
+            throws Exception {
+
+        Long id = fixture(
+            "-bk-deactivate", "Test", "Employee",
+            "ACTIVE", false
+        );
+
+        Long other = fixture(
+            "-booking-other", "Other", "Employee",
+            "ACTIVE", false
+        );
+
+        Long room = statusTestRoom();
+
+        var today = java.time.LocalDate.now(
+            java.time.ZoneId.of("Asia/Bangkok")
+        );
+
+        Long future = statusTestBooking(
+            id, room, today.plusDays(1), 10, "CONFIRMED"
+        );
+
+        Long past = statusTestBooking(
+            id, room, today.minusDays(1), 10, "COMPLETED"
+        );
+
+        Long otherBooking = statusTestBooking(
+            other, room, today.plusDays(1), 11, "CONFIRMED"
+        );
+
+        assertEquals(200, changeStatus(id, "INACTIVE"));
+
+        assertEquals("CANCELLED", storedBookingStatus(future));
+        assertEquals("COMPLETED", storedBookingStatus(past));
+        assertEquals("CONFIRMED", storedBookingStatus(otherBooking));
+
+        assertEquals(1L, jdbc.queryForObject("""
+            select count(*)
+            from public.booking_history
+            where booking_id = ?
+              and action = 'AUTO_CANCELLED'
+            """, Long.class, future).longValue());
+
+        assertEquals(1L, jdbc.queryForObject("""
+            select version from public.bookings where id = ?
+            """, Long.class, future).longValue());
+
+        // Reactivate ต้องไม่คืนรายการจองเดิม
+        assertEquals(200, changeStatus(id, "ACTIVE"));
+        assertEquals("CANCELLED", storedBookingStatus(future));
+    }
+
+    // 15: Cancel Pending ต้องเพิกถอน Activation Token
+    @Test
+    void cancelPendingRevokesActivationToken()
+            throws Exception {
+
+        Long id = fixture(
+            "-cancel-token", "Test", "Pending",
+            "PENDING_ACTIVATION", false
+        );
+
+        var generator =
+            new com.bookedmr.backend.auth.security.SecureTokenGenerator();
+
+        var token =
+            new com.bookedmr.backend.auth.entity.AccountActivationToken(
+                id,
+                generator.hash(generator.generate()),
+                com.bookedmr.backend.auth.enums
+                    .ActivationTokenPurpose.INITIAL_INVITATION,
+                null,
+                Instant.now()
+            );
+
+        em.persist(token);
+        em.flush();
+
+        Long tokenId = token.getId();
+
+        assertEquals(200, changeStatus(id, "INACTIVE"));
+
+        assertNotNull(jdbc.queryForObject("""
+            select revoked_at
+            from public.account_activation_tokens
+            where id = ?
+            """, java.sql.Timestamp.class, tokenId));
+
+        assertEquals(200,
+            changeStatus(id, "PENDING_ACTIVATION"));
+
+        assertNotNull(jdbc.queryForObject("""
+            select revoked_at
+            from public.account_activation_tokens
+            where id = ?
+            """, java.sql.Timestamp.class, tokenId));
+    }
+
 }

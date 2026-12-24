@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import com.bookedmr.backend.user.dto.UserDtos.*;
 import com.bookedmr.backend.user.service.UserProfileService;
+import com.bookedmr.backend.user.service.UserStatusService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +29,7 @@ public class AdminUserController {
 
     private final UserQueryService userQueryService;
     private final UserProfileService profiles;
+    private final UserStatusService statuses;
 
     // ดึงรายชื่อผู้ใช้งาน พร้อมค้นหา กรอง และแบ่งหน้า
     @GetMapping
@@ -77,6 +79,18 @@ public class AdminUserController {
             @RequestBody EmailUpdate request
     ) {
         return profiles.changeEmail(
+                actorId(actor), sid(actor), id, request);
+    }
+
+
+    // เปลี่ยนสถานะบัญชี Employee
+    @PatchMapping("/{id}/status")
+    public UserDetail changeStatus(
+            @AuthenticationPrincipal Jwt actor,
+            @PathVariable Long id,
+            @RequestBody StatusUpdate request
+    ) {
+        return statuses.changeStatus(
                 actorId(actor), sid(actor), id, request);
     }
 

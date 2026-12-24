@@ -76,4 +76,17 @@ public final class UserDtos {
         }
     }
 
+
+    // การเปลี่ยนสถานะบัญชีต้องมีเหตุผลและการยืนยัน
+    public record StatusUpdate(
+            UserStatus status,
+            String reason,
+            Boolean confirmed
+    ) {
+        @Override
+        public String toString() {
+            return "StatusUpdate[redacted]";
+        }
+    }
+
 }
