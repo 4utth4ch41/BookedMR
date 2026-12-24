@@ -111,13 +111,13 @@ class PasswordServiceTests {
     @Test
     void onlyAdminUnlocksAndClearsFailures() {
         UUID sid = UUID.randomUUID();
-        assertThrows(AuthFailure.class, () -> service.unlock(2L, sid, 2L));
+        assertThrows(AuthFailure.class, () -> service.unlock(2L, sid, 2L, "Identity verified"));
         when(sessions.liveRole(sid, 1L, now, now)).thenReturn(Optional.of(UserRole.ADMIN));
         User admin = new User("admin", "a@example.org", "First", "Last", null);
         admin.setRole(UserRole.ADMIN);
         admin.setStatus(UserStatus.ACTIVE);
         when(users.findLockedById(1L)).thenReturn(Optional.of(admin));
-        service.unlock(1L, sid, 2L);
+        service.unlock(1L, sid, 2L, "Identity verified");
         assertFalse(login.isLocked());
         assertEquals(0, login.getFailedAttempts());
         assertEquals(1L, login.getLastUnlockedBy());

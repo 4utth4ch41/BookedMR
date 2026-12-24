@@ -215,7 +215,7 @@ class AuthenticationIT {
         request("/reset-password", reset, null, null, 400);
         String next = credentials(canonical, replacement);
         request("/login", next, null, null, 401);
-        request("/admin/users/" + id + "/unlock", "{}", admin, null, 204);
+        request("/admin/users/" + id + "/unlock", "{\"reason\":\"Identity verified\"}", admin, null, 204);
         var device = request("/login", next, null, null, 200);
         var second = request("/login", next, null, null, 200);
         String changed = UUID.randomUUID().toString();

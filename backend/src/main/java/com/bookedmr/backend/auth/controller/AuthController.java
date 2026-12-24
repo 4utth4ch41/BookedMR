@@ -40,7 +40,8 @@ public class AuthController {
     UserId invite(@AuthenticationPrincipal Jwt actor, @RequestBody Invitation request) {
         return new UserId(invitations.invite(Long.valueOf(actor.getSubject()), sessionId(actor),
                 request.username(), request.email(),
-                request.firstName(), request.lastName(), request.role()));
+                request.firstName(), request.lastName(),
+                request.role(), request.reason()));
     }
 
     @PostMapping("/admin/invitations/{id}/resend")
@@ -96,8 +97,10 @@ public class AuthController {
 
     @PostMapping("/admin/users/{id}/unlock")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void unlock(@AuthenticationPrincipal Jwt actor, @PathVariable Long id) {
-        passwords.unlock(Long.valueOf(actor.getSubject()), sessionId(actor), id);
+    void unlock(@AuthenticationPrincipal Jwt actor,
+            @PathVariable Long id, @RequestBody Unlock request) {
+        passwords.unlock(Long.valueOf(actor.getSubject()),
+                sessionId(actor), id, request.reason());
     }
 
     private static UUID sessionId(Jwt actor) {

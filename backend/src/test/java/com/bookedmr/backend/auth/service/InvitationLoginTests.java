@@ -94,7 +94,7 @@ class InvitationLoginTests {
     void onlyActiveAdminCanInviteOrResend() {
         target.setStatus(UserStatus.ACTIVE);
         assertThrows(AuthFailure.class, () -> service.resend(2L, sid, 1L));
-        assertThrows(AuthFailure.class, () -> service.invite(2L, sid, target.getUsername(), target.getEmail(), "F", "L", UserRole.ADMIN));
+        assertThrows(AuthFailure.class, () -> service.invite(2L, sid, target.getUsername(), target.getEmail(), "F", "L", UserRole.ADMIN, "Assigned administrator duties"));
         verifyNoInteractions(delivery);
     }
 
@@ -147,7 +147,7 @@ class InvitationLoginTests {
             assertEquals(AuthFailure.Code.INVALID_CREDENTIALS,
                     assertThrows(AuthFailure.class, () -> login.verify(invalid, candidate)).code);
             assertEquals(AuthFailure.Code.INVALID_INPUT, assertThrows(AuthFailure.class,
-                    () -> service.invite(1L, sid, invalid, target.getEmail(), "F", "L", UserRole.EMPLOYEE)).code);
+                    () -> service.invite(1L, sid, invalid, target.getEmail(), "F", "L", UserRole.EMPLOYEE, null)).code);
         }
         verify(users, never()).findLockedByEmail(any());
         verify(users, never()).findLockedByUsername(any());
@@ -164,7 +164,7 @@ class InvitationLoginTests {
         assertEquals(expected, new User(input, "b@example.org", "A", "B", null).getUsername());
         when(users.existsByUsername(expected)).thenReturn(true);
         assertEquals(AuthFailure.Code.CONFLICT, assertThrows(AuthFailure.class,
-                () -> service.invite(1L, sid, input, target.getEmail(), "F", "L", UserRole.EMPLOYEE)).code);
+                () -> service.invite(1L, sid, input, target.getEmail(), "F", "L", UserRole.EMPLOYEE, null)).code);
         verify(users, never()).save(any());
         verify(delivery, never()).send(any(), any(), any());
     }

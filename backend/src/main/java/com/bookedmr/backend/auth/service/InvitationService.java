@@ -43,7 +43,8 @@ public class InvitationService {
     private String domains;
 
     public long invite(Long actor, UUID sid, String username, String email,
-            String firstName, String lastName, UserRole role) {
+            String firstName, String lastName, UserRole role,
+            String reason) {
         admins.lock(actor, sid, null, "INVITATION");
         EmailPolicy policy;
         try {
@@ -62,6 +63,10 @@ public class InvitationService {
         if (role == null || !validName(firstName) || !validName(lastName)) {
             throw auth.deny(actor, "INVITATION", null, INVALID_INPUT);
         }
+        String adminReason = role == UserRole.ADMIN
+                ? auth.requireReason(actor, "ADMIN_INVITATION", null, reason)
+                : null;
+
         delivery.requireConfigured();
         if (users.existsByUsername(normalized) || users.existsByEmailIgnoreCase(address)) {
             throw auth.deny(actor, "INVITATION", null, CONFLICT);
@@ -70,6 +75,11 @@ public class InvitationService {
         user.setRole(role);
         users.save(user);
         security.save(new UserLoginSecurity(user.getId()));
+        if (role == UserRole.ADMIN) {
+            auth.auditManagement(actor, "ADMIN_INVITATION",
+                    user.getId(), adminReason);
+        }
+
         issue(actor, user, INITIAL_INVITATION, auth.now());
         return user.getId();
     }

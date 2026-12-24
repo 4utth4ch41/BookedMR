@@ -95,12 +95,19 @@ public class PasswordService {
         auth.audit(user.getId(), event, user.getId(), SUCCESS);
     }
 
-    public void unlock(Long actor, UUID sid, Long id) {
+    public void unlock(Long actor, UUID sid, Long id,
+            String reason) {
         admins.lock(actor, sid, id, "ADMIN_UNLOCK")
                 .orElseThrow(() -> auth.deny(actor, "ADMIN_UNLOCK", id, CONFLICT));
         var state = logins.findLockedByUserId(id).filter(s -> s.isLocked())
                 .orElseThrow(() -> auth.deny(actor, "ADMIN_UNLOCK", id, CONFLICT));
+        String validatedReason = auth.requireReason(
+                actor, "ADMIN_UNLOCK", id, reason);
+
         state.unlock(actor, auth.now());
+
+        auth.auditManagement(
+                actor, "ADMIN_UNLOCK", id, validatedReason);
         auth.audit(actor, "ADMIN_UNLOCK", id, SUCCESS);
     }
 }

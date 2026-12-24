@@ -89,4 +89,16 @@ public final class UserDtos {
         }
     }
 
+
+    // คำขอเลื่อนสิทธิ์ Employee เป็น Admin
+    public record PromotionRequest(
+            String reason,
+            Boolean confirmed
+    ) {
+        @Override
+        public String toString() {
+            return "PromotionRequest[redacted]";
+        }
+    }
+
 }

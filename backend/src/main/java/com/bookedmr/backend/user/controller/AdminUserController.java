@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import com.bookedmr.backend.user.dto.UserDtos.*;
 import com.bookedmr.backend.user.service.UserProfileService;
 import com.bookedmr.backend.user.service.UserStatusService;
+import com.bookedmr.backend.user.service.UserRoleService;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import lombok.RequiredArgsConstructor;
 
@@ -30,6 +32,7 @@ public class AdminUserController {
     private final UserQueryService userQueryService;
     private final UserProfileService profiles;
     private final UserStatusService statuses;
+    private final UserRoleService roles;
 
     // ดึงรายชื่อผู้ใช้งาน พร้อมค้นหา กรอง และแบ่งหน้า
     @GetMapping
@@ -91,6 +94,18 @@ public class AdminUserController {
             @RequestBody StatusUpdate request
     ) {
         return statuses.changeStatus(
+                actorId(actor), sid(actor), id, request);
+    }
+
+
+    // เลื่อนสิทธิ์ Employee เป็น Admin
+    @PostMapping("/{id}/promote")
+    public UserDetail promote(
+            @AuthenticationPrincipal Jwt actor,
+            @PathVariable Long id,
+            @RequestBody PromotionRequest request
+    ) {
+        return roles.promote(
                 actorId(actor), sid(actor), id, request);
     }
 

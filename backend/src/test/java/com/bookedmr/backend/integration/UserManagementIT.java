@@ -2111,4 +2111,479 @@ class UserManagementIT {
             """, java.sql.Timestamp.class, tokenId));
     }
 
+
+    // ==========================================
+    // USR-06 Role & Account Unlock Management
+    // ==========================================
+
+    private org.springframework.mock.web.MockHttpServletResponse
+            managementPost(
+                String path,
+                String token,
+                String body,
+                boolean includeCsrf
+            ) throws Exception {
+
+        var request = org.springframework.test.web.servlet.request
+                .MockMvcRequestBuilders.post(path)
+                .secure(true)
+                .contentType("application/json")
+                .content(body);
+
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+
+        if (includeCsrf) {
+            var csrf = mvc.perform(
+                get("/api/auth/csrf").secure(true)
+            ).andReturn().getResponse();
+
+            assertEquals(200, csrf.getStatus());
+
+            request.cookie(
+                csrf.getCookie("__Host-XSRF-TOKEN")
+            );
+
+            request.header(
+                "X-XSRF-TOKEN",
+                json.readTree(csrf.getContentAsByteArray())
+                    .get("token").asString()
+            );
+        }
+
+        var response = mvc.perform(request)
+                .andReturn().getResponse();
+
+        if (response.getStatus() < 300) {
+            em.flush();
+            em.clear();
+        }
+
+        return response;
+    }
+
+    private String promotionBody() {
+        return """
+            {
+                "reason":"Assigned administrator duties",
+                "confirmed":true
+            }
+            """;
+    }
+
+    private String unlockBody() {
+        return """
+            {"reason":"Employee identity verified"}
+            """;
+    }
+
+    private int promoteUser(Long id) throws Exception {
+        return managementPost(
+            BASE + "/" + id + "/promote",
+            adminToken, promotionBody(), true
+        ).getStatus();
+    }
+
+    private String storedRole(Long id) {
+        return jdbc.queryForObject(
+            "select role from public.users where id = ?",
+            String.class, id
+        );
+    }
+
+    private int failedAttempts(Long id) {
+        return jdbc.queryForObject("""
+            select failed_attempts
+            from public.user_login_security
+            where user_id = ?
+            """, Integer.class, id);
+    }
+
+    // 01: เลื่อนสิทธิ์ Employee ที่ ACTIVE
+    @Test
+    void promotesActiveEmployee() throws Exception {
+
+        Long id = fixture(
+            "-promote", "Test", "Employee", "ACTIVE", false
+        );
+
+        assertEquals(200, promoteUser(id));
+        assertEquals("ADMIN", storedRole(id));
+        assertEquals("ACTIVE", storedStatus(id));
+    }
+
+    // 02: รักษาข้อมูลบัญชีเดิม
+    @Test
+    void promotionPreservesIdentity() throws Exception {
+
+        Long id = fixture(
+            "-identity", "Test", "Employee", "ACTIVE", false
+        );
+
+        var before = jdbc.queryForMap("""
+            select username, email, first_name, last_name,
+                   password_hash, activated_at
+            from public.users where id = ?
+            """, id);
+
+        assertEquals(200, promoteUser(id));
+
+        var after = jdbc.queryForMap("""
+            select username, email, first_name, last_name,
+                   password_hash, activated_at
+            from public.users where id = ?
+            """, id);
+
+        assertTrue(before.equals(after));
+    }
+
+    // 03: Session เดิมทุกอุปกรณ์ต้องถูกเพิกถอน
+    @Test
+    void promotionRevokesAllSessions() throws Exception {
+
+        Long id = fixture(
+            "-sessions", "Test", "Employee", "ACTIVE", false
+        );
+
+        String first = issueToken(id);
+        String second = issueToken(id);
+
+        assertEquals(200, promoteUser(id));
+
+        assertEquals(401,
+            profileGet("/api/users/me", first));
+
+        assertEquals(401,
+            profileGet("/api/users/me", second));
+
+        assertEquals(0L, jdbc.queryForObject("""
+            select count(*) from public.auth_sessions
+            where user_id = ? and revoked_at is null
+            """, Long.class, id).longValue());
+
+        assertEquals(200,
+            profileGet("/api/users/me", adminToken));
+
+        // Session ใหม่ต้องได้รับสิทธิ์ ADMIN
+        assertEquals(200,
+            profileGet(BASE, issueToken(id)));
+    }
+
+    // 04: Audit Log ต้องมีเหตุผลและ Role ก่อน/หลัง
+    @Test
+    void promotionCreatesAuditLog() throws Exception {
+
+        Long id = fixture(
+            "-role-audit", "Test", "Employee", "ACTIVE", false
+        );
+
+        assertEquals(200, promoteUser(id));
+
+        String metadata = jdbc.queryForObject("""
+            select cast(metadata as text)
+            from public.audit_logs
+            where module = 'M02'
+              and event_type = 'EMPLOYEE_PROMOTED'
+              and entity_id = ?
+              and outcome = 'SUCCESS'
+            """, String.class, id.toString());
+
+        var data = json.readTree(metadata);
+
+        assertEquals("EMPLOYEE",
+            data.get("previousRole").asString());
+
+        assertEquals("ADMIN",
+            data.get("newRole").asString());
+
+        assertEquals("Assigned administrator duties",
+            data.get("reason").asString());
+    }
+
+    // 05: ห้ามเลื่อนสิทธิ์บัญชีที่ไม่ ACTIVE
+    @Test
+    void rejectsPromotionForInactiveStatuses()
+            throws Exception {
+
+        int index = 0;
+
+        for (String status : java.util.List.of(
+                "PENDING_ACTIVATION",
+                "SUSPENDED",
+                "INACTIVE")) {
+
+            Long id = fixture(
+                "-role-" + index++,
+                "Test", "Employee", status, false
+            );
+
+            assertEquals(409, promoteUser(id));
+            assertEquals("EMPLOYEE", storedRole(id));
+        }
+    }
+
+    // 06: ห้ามเลื่อนสิทธิ์บัญชีที่ติด Login Lock
+    @Test
+    void rejectsPromotionForLockedEmployee()
+            throws Exception {
+
+        Long id = fixture(
+            "-role-lock", "Test", "Employee", "ACTIVE", true
+        );
+
+        assertEquals(409, promoteUser(id));
+        assertEquals("EMPLOYEE", storedRole(id));
+        assertEquals(5, failedAttempts(id));
+    }
+
+    // 07: ห้ามเลื่อนสิทธิ์ Admin ซ้ำ
+    @Test
+    void rejectsRepeatedPromotion() throws Exception {
+
+        Long id = fixture(
+            "-repeat", "Test", "Employee", "ACTIVE", false
+        );
+
+        assertEquals(200, promoteUser(id));
+        assertEquals(409, promoteUser(id));
+        assertEquals("ADMIN", storedRole(id));
+    }
+
+    // 08: ตรวจสอบสิทธิ์ CSRF เหตุผล และ Confirmation
+    @Test
+    void promotionRequiresAuthorizationAndValidation()
+            throws Exception {
+
+        Long id = fixture(
+            "-role-auth", "Test", "Employee", "ACTIVE", false
+        );
+
+        String endpoint = BASE + "/" + id + "/promote";
+        String employee = issueToken(id);
+
+        assertEquals(403, managementPost(
+            endpoint, employee, promotionBody(), true
+        ).getStatus());
+
+        assertEquals(401, managementPost(
+            endpoint, null, promotionBody(), true
+        ).getStatus());
+
+        assertEquals(403, managementPost(
+            endpoint, adminToken, promotionBody(), false
+        ).getStatus());
+
+        for (String body : java.util.List.of(
+            "{}",
+            """
+            {"reason":"abc","confirmed":true}
+            """,
+            """
+            {"reason":"Valid reason","confirmed":false}
+            """,
+            """
+            {"reason":"Valid reason"}
+            """
+        )) {
+            assertEquals(400, managementPost(
+                endpoint, adminToken, body, true
+            ).getStatus());
+        }
+
+        assertEquals("EMPLOYEE", storedRole(id));
+
+        assertEquals(200,
+            profileGet("/api/users/me", employee));
+    }
+
+    // 09: ปลดล็อกบัญชีที่ติด Login Lock
+    @Test
+    void unlocksLockedEmployeeWithReason()
+            throws Exception {
+
+        Long id = fixture(
+            "-unlock", "Test", "Employee", "ACTIVE", true
+        );
+
+        assertEquals(204, managementPost(
+            "/api/auth/admin/users/" + id + "/unlock",
+            adminToken, unlockBody(), true
+        ).getStatus());
+
+        assertEquals(0, failedAttempts(id));
+
+        assertNull(jdbc.queryForObject("""
+            select locked_at
+            from public.user_login_security
+            where user_id = ?
+            """, java.sql.Timestamp.class, id));
+
+        assertNotNull(jdbc.queryForObject("""
+            select last_unlocked_by
+            from public.user_login_security
+            where user_id = ?
+            """, Long.class, id));
+
+        assertEquals("ACTIVE", storedStatus(id));
+        assertEquals("EMPLOYEE", storedRole(id));
+    }
+
+    // 10: Unlock ต้องมีเหตุผลที่ถูกต้อง
+    @Test
+    void unlockRequiresValidReason() throws Exception {
+
+        Long id = fixture(
+            "-unlock-r", "Test", "Employee", "ACTIVE", true
+        );
+
+        String endpoint =
+            "/api/auth/admin/users/" + id + "/unlock";
+
+        for (String body : java.util.List.of(
+            "{}",
+            """
+            {"reason":null}
+            """,
+            """
+            {"reason":"abc"}
+            """,
+            """
+            {"reason":"     "}
+            """,
+            "{\"reason\":\"" + "a".repeat(501) + "\"}"
+        )) {
+            assertEquals(400, managementPost(
+                endpoint, adminToken, body, true
+            ).getStatus());
+        }
+
+        assertEquals(5, failedAttempts(id));
+    }
+
+    // 11: ห้าม Unlock บัญชีที่ไม่ได้ติด Lock
+    @Test
+    void rejectsUnlockForUnlockedEmployee()
+            throws Exception {
+
+        Long id = fixture(
+            "-unlock-no", "Test", "Employee", "ACTIVE", false
+        );
+
+        assertEquals(409, managementPost(
+            "/api/auth/admin/users/" + id + "/unlock",
+            adminToken, unlockBody(), true
+        ).getStatus());
+    }
+
+    // 12: Employee ไม่มีสิทธิ์ปลดล็อกบัญชี
+    @Test
+    void unlockRequiresAdminAndCsrf() throws Exception {
+
+        Long id = fixture(
+            "-unlock-a", "Test", "Employee", "ACTIVE", true
+        );
+
+        Long other = fixture(
+            "-unlock-b", "Other", "Employee", "ACTIVE", false
+        );
+
+        String endpoint =
+            "/api/auth/admin/users/" + id + "/unlock";
+
+        assertEquals(403, managementPost(
+            endpoint, issueToken(other), unlockBody(), true
+        ).getStatus());
+
+        assertEquals(403, managementPost(
+            endpoint, adminToken, unlockBody(), false
+        ).getStatus());
+
+        assertEquals(5, failedAttempts(id));
+    }
+
+    // 13: บันทึกเหตุผลการ Unlock ใน Audit Log
+    @Test
+    void unlockCreatesManagementAuditLog()
+            throws Exception {
+
+        Long id = fixture(
+            "-unlock-log", "Test", "Employee", "ACTIVE", true
+        );
+
+        assertEquals(204, managementPost(
+            "/api/auth/admin/users/" + id + "/unlock",
+            adminToken, unlockBody(), true
+        ).getStatus());
+
+        String metadata = jdbc.queryForObject("""
+            select cast(metadata as text)
+            from public.audit_logs
+            where module = 'M02'
+              and event_type = 'ADMIN_UNLOCK'
+              and entity_id = ?
+              and outcome = 'SUCCESS'
+            """, String.class, id.toString());
+
+        assertEquals("Employee identity verified",
+            json.readTree(metadata).get("reason").asString());
+    }
+
+    // 14: สร้าง Admin โดยไม่ระบุเหตุผลไม่ได้
+    @Test
+    void adminInvitationRequiresReason()
+            throws Exception {
+
+        String username = prefix + "-admin";
+
+        String body = """
+            {
+                "username":"%s",
+                "email":"%s@example.org",
+                "firstName":"Test",
+                "lastName":"Administrator",
+                "role":"ADMIN"
+            }
+            """.formatted(username, username);
+
+        assertEquals(400, managementPost(
+            "/api/auth/admin/invitations",
+            adminToken, body, true
+        ).getStatus());
+
+        assertEquals(0L, jdbc.queryForObject("""
+            select count(*) from public.users
+            where username = ?
+            """, Long.class, username).longValue());
+    }
+
+    // 15: Admin Invitation ต้องตรวจสอบความยาวเหตุผล
+    @Test
+    void adminInvitationRejectsShortReason()
+            throws Exception {
+
+        String username = prefix + "-newadmin";
+
+        String body = """
+            {
+                "username":"%s",
+                "email":"%s@example.org",
+                "firstName":"Test",
+                "lastName":"Administrator",
+                "role":"ADMIN",
+                "reason":"abc"
+            }
+            """.formatted(username, username);
+
+        assertEquals(400, managementPost(
+            "/api/auth/admin/invitations",
+            adminToken, body, true
+        ).getStatus());
+
+        assertEquals(0L, jdbc.queryForObject("""
+            select count(*) from public.users
+            where username = ?
+            """, Long.class, username).longValue());
+    }
+
 }

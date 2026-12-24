@@ -6,6 +6,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.Map;
+import com.bookedmr.backend.common.AdminActionReason;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -36,6 +38,27 @@ class AuthSupport {
         audits.append(new AuditLog(actor, AuditModule.M01, event,
                 userId == null ? null : "USER", userId == null ? null : userId.toString(),
                 outcome, null, now()));
+    }
+
+    // ตรวจสอบเหตุผลก่อนดำเนินการที่มีความเสี่ยง
+    String requireReason(Long actor, String event,
+            Long userId, String value) {
+        try {
+            return AdminActionReason.validate(value);
+        } catch (IllegalArgumentException invalid) {
+            throw deny(actor, event, userId, INVALID_INPUT);
+        }
+    }
+
+    // Audit สำหรับงานจัดการผู้ใช้งาน M02
+    void auditManagement(Long actor, String event,
+            Long userId, String reason) {
+
+        audits.append(new AuditLog(
+                actor, AuditModule.M02, event,
+                "USER", userId.toString(),
+                AuditOutcome.SUCCESS,
+                Map.of("reason", reason), now()));
     }
 
     AuthFailure deny(Long actor, String event, Long userId, AuthFailure.Code code) {
