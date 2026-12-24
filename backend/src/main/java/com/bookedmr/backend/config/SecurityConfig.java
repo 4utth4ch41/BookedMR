@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
+import com.bookedmr.backend.common.ApiStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -42,7 +42,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AccessTokens tokens) throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
-            writeError(response, HttpStatus.UNAUTHORIZED);
+            writeError(response, ApiStatus.UNAUTHORIZED);
         };
 
         var provider = new JwtAuthenticationProvider(tokens);
@@ -71,15 +71,15 @@ public class SecurityConfig {
             .exceptionHandling(errors -> errors
                 .authenticationEntryPoint(unauthorized)
                 .accessDeniedHandler((request, response, exception) ->
-                    writeError(response, HttpStatus.FORBIDDEN))
+                    writeError(response, ApiStatus.FORBIDDEN))
             );
 
         return http.build();
     }
 
-    private static void writeError(HttpServletResponse response, HttpStatus status) throws IOException {
-        response.setStatus(status.value());
+    private static void writeError(HttpServletResponse response, ApiStatus status) throws IOException {
+        response.setStatus(status.getCode());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write("{\"error\":\"" + status.name() + "\"}");
+        response.getWriter().write("{\"error\":\"" + status.getErrorCode() + "\"}");
     }
 }

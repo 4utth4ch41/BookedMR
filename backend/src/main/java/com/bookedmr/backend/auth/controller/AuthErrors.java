@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.bookedmr.backend.auth.service.AuthFailure;
+import com.bookedmr.backend.common.ApiStatus;
 
 @RestControllerAdvice(assignableTypes = AuthController.class)
 class AuthErrors {
@@ -19,21 +20,24 @@ class AuthErrors {
     ResponseEntity<?> rejected(AuthFailure failure) {
         var response = ResponseEntity.status(failure.code.status);
         if (failure.code.status == HttpStatus.UNAUTHORIZED) response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
-        return response.body(Map.of("error", failure.code.name()));
+        return response.body(Map.of("error", failure.code.apiStatus.getErrorCode()));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     ResponseEntity<?> malformed() {
-        return ResponseEntity.badRequest().body(Map.of("error", "INVALID_INPUT"));
+        return ResponseEntity.status(ApiStatus.INVALID_INPUT.getStatus())
+                .body(Map.of("error", ApiStatus.INVALID_INPUT.getErrorCode()));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<?> conflict() {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "CONFLICT"));
+        return ResponseEntity.status(ApiStatus.CONFLICT.getStatus())
+                .body(Map.of("error", ApiStatus.CONFLICT.getErrorCode()));
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<?> unexpected() {
-        return ResponseEntity.internalServerError().body(Map.of("error", "INTERNAL_ERROR"));
+        return ResponseEntity.status(ApiStatus.INTERNAL_ERROR.getStatus())
+                .body(Map.of("error", ApiStatus.INTERNAL_ERROR.getErrorCode()));
     }
 }
