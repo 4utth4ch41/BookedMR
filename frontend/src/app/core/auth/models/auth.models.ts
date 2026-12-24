@@ -23,6 +23,7 @@ export interface CsrfResponse {
 
 // Invitation
 export interface InvitationRequest {
+  reason?: string;
   username: string;
   email: string;
   firstName: string;

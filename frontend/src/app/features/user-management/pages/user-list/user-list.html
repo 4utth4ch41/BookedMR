@@ -1,0 +1,349 @@
+<section class="space-y-6">
+
+  <!-- Breadcrumb -->
+  <nav class="text-sm text-text-secondary" aria-label="Breadcrumb">
+    <a routerLink="/home" class="hover:text-primary">หน้าหลัก</a>
+    <span class="mx-2">/</span>
+    จัดการผู้ใช้งาน
+  </nav>
+
+  <!-- Page Heading -->
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-text-primary">
+        จัดการผู้ใช้งาน
+      </h1>
+      <p class="mt-1 text-sm text-text-secondary">
+        จัดการบัญชี สิทธิ์ และสถานะการใช้งานระบบ
+      </p>
+    </div>
+
+    <a routerLink="/admin/invitations"
+       class="rounded-control bg-primary px-5 py-3 text-center
+              text-sm font-semibold text-white hover:bg-primary-hover">
+      + เพิ่มผู้ใช้งาน
+    </a>
+  </div>
+
+  <div class="rounded-panel border border-border bg-surface shadow-card">
+
+    <!-- Search and Filters -->
+    <div class="space-y-4 border-b border-border p-5">
+
+      <div>
+        <label for="user-search" class="mb-2 block text-sm font-medium">
+          ค้นหาผู้ใช้งาน
+        </label>
+        <input id="user-search"
+               type="search"
+               [value]="query().keyword"
+               (input)="search($any($event.target).value)"
+               placeholder="ชื่อ นามสกุล Username หรืออีเมล"
+               class="h-11 w-full rounded-control border border-border
+                      bg-surface px-4 text-sm focus:border-primary"/>
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+
+        <div>
+          <label for="role-filter" class="mb-2 block text-sm">สิทธิ์</label>
+          <select id="role-filter"
+                  [value]="query().role"
+                  (change)="setRole($any($event.target).value)"
+                  class="h-11 w-full rounded-control border border-border px-3 text-sm">
+            <option value="">ทุกสิทธิ์</option>
+            <option value="EMPLOYEE">Employee</option>
+            <option value="ADMIN">Admin</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="status-filter" class="mb-2 block text-sm">สถานะบัญชี</label>
+          <select id="status-filter"
+                  [value]="query().status"
+                  (change)="setStatus($any($event.target).value)"
+                  class="h-11 w-full rounded-control border border-border px-3 text-sm">
+            <option value="">ทุกสถานะ</option>
+            <option value="ACTIVE">ใช้งาน</option>
+            <option value="PENDING_ACTIVATION">รอเปิดใช้งาน</option>
+            <option value="SUSPENDED">ระงับการใช้งาน</option>
+            <option value="INACTIVE">ปิดใช้งาน</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="locked-filter" class="mb-2 block text-sm">การล็อกบัญชี</label>
+          <select id="locked-filter"
+                  [value]="query().locked === null ? '' : query().locked ? 'true' : 'false'"
+                  (change)="setLocked($any($event.target).value)"
+                  class="h-11 w-full rounded-control border border-border px-3 text-sm">
+            <option value="">ทั้งหมด</option>
+            <option value="true">ถูกล็อก</option>
+            <option value="false">ไม่ถูกล็อก</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="user-sort" class="mb-2 block text-sm">เรียงลำดับ</label>
+          <select id="user-sort"
+                  [value]="query().sort"
+                  (change)="setSort($any($event.target).value)"
+                  class="h-11 w-full rounded-control border border-border px-3 text-sm">
+            <option value="createdAt,desc">สร้างล่าสุด</option>
+            <option value="createdAt,asc">สร้างเก่าสุด</option>
+            <option value="name,asc">ชื่อ A–Z</option>
+            <option value="name,desc">ชื่อ Z–A</option>
+            <option value="username,asc">Username A–Z</option>
+            <option value="username,desc">Username Z–A</option>
+          </select>
+        </div>
+
+      </div>
+
+      <div class="flex justify-end">
+        <button type="button"
+                (click)="clearFilters()"
+                class="rounded-control border border-border px-4 py-2
+                       text-sm hover:bg-background">
+          ล้างตัวกรอง
+        </button>
+      </div>
+
+    </div>
+
+    <!-- Result States -->
+    @if (loading()) {
+
+      <div role="status" class="space-y-4 p-5">
+        <p class="text-sm text-text-secondary">กำลังโหลดข้อมูล...</p>
+
+        @for (item of [1, 2, 3, 4, 5]; track item) {
+          <div aria-hidden="true"
+               class="h-14 animate-pulse rounded-control bg-background">
+          </div>
+        }
+      </div>
+
+    } @else if (errorMessage()) {
+
+      <div role="alert" class="p-8 text-center">
+        <p class="text-sm text-danger">{{ errorMessage() }}</p>
+
+        <button type="button"
+                (click)="reload()"
+                class="mt-4 rounded-control bg-primary px-4 py-2
+                       text-sm text-white">
+          ลองใหม่
+        </button>
+      </div>
+
+    } @else if (users().length === 0) {
+
+      <div class="p-12 text-center">
+        <h2 class="font-semibold">ไม่พบผู้ใช้งาน</h2>
+        <p class="mt-2 text-sm text-text-secondary">
+          ลองเปลี่ยนคำค้นหาหรือล้างตัวกรอง
+        </p>
+      </div>
+
+    } @else {
+
+      <!-- Desktop Table -->
+      <div class="hidden overflow-x-auto lg:block">
+        <table class="w-full text-left text-sm">
+
+          <thead class="bg-background text-text-secondary">
+            <tr>
+              <th scope="col" class="px-5 py-4">ผู้ใช้งาน</th>
+              <th scope="col" class="px-4 py-4">อีเมล</th>
+              <th scope="col" class="px-4 py-4">สิทธิ์</th>
+              <th scope="col" class="px-4 py-4">สถานะ</th>
+              <th scope="col" class="px-4 py-4">วันที่สร้าง</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (user of users(); track user.id) {
+              <tr class="border-t border-border hover:bg-background">
+
+                <td class="px-5 py-4">
+                  <div class="flex items-center gap-3">
+                    <div class="flex size-10 shrink-0 items-center justify-center
+                                rounded-full bg-primary-light font-semibold text-primary">
+                      {{ user.firstName.charAt(0) }}
+                    </div>
+
+                    <div>
+                      <p class="font-medium">
+                        {{ user.firstName }} {{ user.lastName }}
+                      </p>
+                      <p class="mt-1 text-xs text-text-secondary">
+                        &#64;<a [routerLink]="['/admin/users', user.id]" class="font-semibold text-primary hover:underline focus-visible:outline-primary">{{ user.username }}</a>
+                      </p>
+                    </div>
+                  </div>
+                </td>
+
+                <td class="break-all px-4 py-4">{{ user.email }}</td>
+
+                <td class="px-4 py-4">
+                  {{ user.role === 'ADMIN' ? 'Admin' : 'Employee' }}
+                </td>
+
+                <td class="px-4 py-4">
+                  <span class="inline-block rounded-full px-3 py-1 text-xs font-medium"
+                        [class]="statusClass(user.status)">
+                    {{ statusLabels[user.status] }}
+                  </span>
+
+                  @if (user.locked) {
+                    <p class="mt-1 text-xs font-medium text-danger">
+                      บัญชีถูกล็อก
+                    </p>
+                  }
+                </td>
+
+                <td class="whitespace-nowrap px-4 py-4">
+                  {{ user.createdAt | date:'dd/MM/yyyy HH:mm':'+0700' }}
+                </td>
+
+              </tr>
+            }
+          </tbody>
+
+        </table>
+      </div>
+
+      <!-- Mobile and Small Tablet Cards -->
+      <div class="grid gap-3 p-4 sm:grid-cols-2 lg:hidden">
+
+        @for (user of users(); track user.id) {
+          <article class="min-w-0 rounded-card border border-border p-4">
+
+            <div class="flex items-center gap-3">
+              <div class="flex size-11 shrink-0 items-center justify-center
+                          rounded-full bg-primary-light font-semibold text-primary">
+                {{ user.firstName.charAt(0) }}
+              </div>
+
+              <div class="min-w-0">
+                <h2 class="break-words font-semibold">
+                  {{ user.firstName }} {{ user.lastName }}
+                </h2>
+
+                <p class="break-all text-xs text-text-secondary">
+                  &#64;<a [routerLink]="['/admin/users', user.id]" class="font-semibold text-primary hover:underline focus-visible:outline-primary">{{ user.username }}</a>
+                </p>
+              </div>
+            </div>
+
+            <p class="mt-4 break-all text-sm">{{ user.email }}</p>
+
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <span class="text-xs font-medium">
+                {{ user.role === 'ADMIN' ? 'Admin' : 'Employee' }}
+              </span>
+
+              <span class="rounded-full px-3 py-1 text-xs font-medium"
+                    [class]="statusClass(user.status)">
+                {{ statusLabels[user.status] }}
+              </span>
+
+              @if (user.locked) {
+                <span class="text-xs text-danger">บัญชีถูกล็อก</span>
+              }
+            </div>
+
+            <p class="mt-3 text-xs text-text-secondary">
+              สร้างเมื่อ {{ user.createdAt | date:'dd/MM/yyyy HH:mm':'+0700' }}
+            </p>
+
+          </article>
+        }
+
+      </div>
+
+    }
+
+    <!-- Pagination -->
+    @if (!loading() && !errorMessage() && result(); as data) {
+
+      <div class="flex flex-col gap-4 border-t border-border p-5
+                  xl:flex-row xl:items-center xl:justify-between">
+
+        <p class="text-sm text-text-secondary">
+          ทั้งหมด {{ totalElements() }} รายการ
+        </p>
+
+        <div class="flex items-center gap-2">
+          <label for="page-size" class="text-sm">แสดง</label>
+
+          <select id="page-size"
+                  [value]="query().size"
+                  (change)="setSize($any($event.target).value)"
+                  class="rounded-control border border-border px-3 py-2 text-sm">
+            @for (size of [10, 25, 50, 100]; track size) {
+              <option [value]="size">{{ size }}</option>
+            }
+          </select>
+
+          <span class="text-sm">รายการ</span>
+        </div>
+
+        @if (totalPages() > 0) {
+          <nav aria-label="แบ่งหน้ารายชื่อผู้ใช้งาน"
+               class="flex flex-wrap items-center gap-1">
+
+            <button type="button"
+                    (click)="goToPage(0)"
+                    [disabled]="query().page === 0"
+                    class="rounded-control border border-border px-3 py-2
+                           text-xs disabled:opacity-40">
+              แรก
+            </button>
+
+            <button type="button"
+                    (click)="goToPage(query().page - 1)"
+                    [disabled]="query().page === 0"
+                    class="rounded-control border border-border px-3 py-2
+                           text-xs disabled:opacity-40">
+              ก่อนหน้า
+            </button>
+
+            @for (page of pageNumbers(); track page) {
+              <button type="button"
+                      (click)="goToPage(page)"
+                      [attr.aria-current]="query().page === page ? 'page' : null"
+                      [class.bg-primary]="query().page === page"
+                      [class.text-white]="query().page === page"
+                      class="rounded-control border border-border px-3 py-2 text-sm">
+                {{ page + 1 }}
+              </button>
+            }
+
+            <button type="button"
+                    (click)="goToPage(query().page + 1)"
+                    [disabled]="query().page >= totalPages() - 1"
+                    class="rounded-control border border-border px-3 py-2
+                           text-xs disabled:opacity-40">
+              ถัดไป
+            </button>
+
+            <button type="button"
+                    (click)="goToPage(totalPages() - 1)"
+                    [disabled]="query().page >= totalPages() - 1"
+                    class="rounded-control border border-border px-3 py-2
+                           text-xs disabled:opacity-40">
+              สุดท้าย
+            </button>
+
+          </nav>
+        }
+
+      </div>
+
+    }
+
+  </div>
+
+</section>

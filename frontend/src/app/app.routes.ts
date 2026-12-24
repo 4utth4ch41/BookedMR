@@ -94,6 +94,24 @@ export const routes: Routes = [
             .then(m => m.ChangePassword),
       },
       {
+        path: 'admin/users',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'จัดการผู้ใช้งาน | BookedMR',
+        loadComponent: () =>
+          import('./features/user-management/pages/user-list/user-list')
+            .then(m => m.UserList),
+      },
+      {
+        path: 'admin/users/:id',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'รายละเอียดผู้ใช้งาน | BookedMR',
+        loadComponent: () =>
+          import('./features/user-management/pages/user-detail/user-detail')
+            .then(m => m.UserDetailPage),
+      },
+      {
         path: 'admin/invitations',
         canActivate: [adminGuard],
         runGuardsAndResolvers: 'always',

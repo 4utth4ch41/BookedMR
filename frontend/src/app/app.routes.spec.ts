@@ -262,7 +262,7 @@ describe('Application Routing', () => {
       for (const menu of ['nav[aria-label="เมนูหลัก"]', '#mobile-navigation']) {
         const nav = root.querySelector(menu)!;
         expect(nav.querySelector('a[href="/schedule"]')).toBeTruthy();
-        expect(nav.querySelectorAll('a[href="/admin/invitations"]').length)
+        expect(nav.querySelectorAll('a[href="/admin/users"]').length)
           .toBe(role === 'ADMIN' ? 1 : 0);
       }
     });
@@ -316,4 +316,35 @@ describe('Application Routing', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/login');
   });
+
+  it('USR-07 redirects a guest detail route to login without widening returnUrl', async () => {
+    await RouterTestingHarness.create('/admin/users/7');
+    expect(TestBed.inject(Router).url).toBe('/login');
+    TestBed.inject(HttpTestingController).expectNone('/api/admin/users/7');
+  });
+
+  it('USR-07 refuses the detail route to an Employee', async () => {
+    signIn('EMPLOYEE');
+    await RouterTestingHarness.create('/admin/users/7');
+    expect(TestBed.inject(Router).url).toBe('/home');
+    TestBed.inject(HttpTestingController).expectNone('/api/admin/users/7');
+  });
+
+  it('USR-07 allows Admin to open the protected detail route', async () => {
+    signIn('ADMIN');
+    const harness = await RouterTestingHarness.create('/admin/users/7');
+    const http = TestBed.inject(HttpTestingController);
+    const request = http.expectOne('/api/admin/users/7');
+    expect(request.request.method).toBe('GET');
+    request.flush({
+      profile: {id:7,username:'example.user',firstName:'First',lastName:'Last',email:'test@example.org',
+        role:'EMPLOYEE',status:'ACTIVE',createdAt:'2026-12-01T00:00:00Z'},
+      locked:false,activatedAt:null,passwordChangedAt:null,statusChangedAt:'2026-12-01T00:00:00Z',security:null,
+    });
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/admin/users/7');
+    expect(harness.routeNativeElement?.textContent).toContain('example.user');
+    http.verify();
+  });
+
 });

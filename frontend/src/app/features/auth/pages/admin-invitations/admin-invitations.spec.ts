@@ -311,4 +311,53 @@ describe('AdminInvitations', () => {
       ).disabled
     ).toBe(false);
   });
+
+  function chooseAdmin() {
+    const select = fixture.nativeElement.querySelector('#invitation-role') as HTMLSelectElement;
+    select.value = 'ADMIN';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+  }
+
+  it('requires reason when inviting an Admin', () => {
+    chooseAdmin();
+    submit('new.admin');
+    http.expectNone(endpoint);
+    expect(fixture.nativeElement.querySelector('#invitation-reason-error')).toBeTruthy();
+  });
+
+  it('rejects an Admin reason under five characters', () => {
+    chooseAdmin();
+    input('invitation-reason', 'four');
+    submit('new.admin');
+    http.expectNone(endpoint);
+  });
+
+  it('sends a trimmed Admin reason using the actual invitation contract', () => {
+    chooseAdmin();
+    input('invitation-reason', '  approved by manager  ');
+    submit('new.admin');
+    const request = http.expectOne(endpoint);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      firstName:'First',lastName:'Last',username:'new.admin',
+      email:'invited@example.org',role:'ADMIN',reason:'approved by manager',
+    });
+    request.flush({userId:123},{status:201,statusText:'Created'});
+  });
+
+  it('omits a previously entered reason when the role changes to Employee', () => {
+    chooseAdmin();
+    input('invitation-reason','approved by manager');
+    const select = fixture.nativeElement.querySelector('#invitation-role') as HTMLSelectElement;
+    select.value = 'EMPLOYEE';
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+    fixture.detectChanges();
+    submit('new.employee');
+    const request = http.expectOne(endpoint);
+    expect(request.request.body.role).toBe('EMPLOYEE');
+    expect(request.request.body).not.toHaveProperty('reason');
+    request.flush({userId:123});
+  });
+
 });

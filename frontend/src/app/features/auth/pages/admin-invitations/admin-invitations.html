@@ -269,6 +269,22 @@
 
         }
 
+        @if (invitationForm.controls.role.value === 'ADMIN') {
+          <div>
+            <label for="invitation-reason" class="mb-2 block text-sm font-medium">
+              เหตุผลที่เชิญผู้ดูแลระบบ <span class="text-danger">*</span>
+            </label>
+            <input id="invitation-reason" formControlName="reason" type="text"
+                   class="h-12 w-full rounded-control border border-border bg-surface px-4 text-sm"
+                   [attr.aria-invalid]="invitationForm.controls.reason.touched && invitationForm.hasError('adminReason') ? 'true' : null"
+                   [attr.aria-describedby]="invitationForm.controls.reason.touched && invitationForm.hasError('adminReason') ? 'invitation-reason-error' : null"
+                   required />
+            @if (invitationForm.controls.reason.touched && invitationForm.hasError('adminReason')) {
+              <p id="invitation-reason-error" class="mt-2 text-xs text-danger">กรุณาระบุเหตุผล 5–500 ตัวอักษร โดยไม่มีอักขระควบคุม</p>
+            }
+          </div>
+        }
+
         <!-- Form Actions -->
         <div class="flex flex-col-reverse gap-3
                     border-t border-border pt-6

@@ -28,6 +28,7 @@ import { finalize } from 'rxjs';
 import { AuthApiService } from '../../../../core/auth/auth-api.service';
 import { getAuthErrorMessage } from '../../../../core/auth/auth-error';
 
+import { validManagementText } from '../../../../core/auth/management-text';
 import { usernameValidators } from '../../../../core/auth/username.validators';
 import {
   InvitationRequest,
@@ -103,10 +104,16 @@ export class AdminInvitations {
           Validators.maxLength(254),
         ],
       ],
+      reason: [''],
       role: this.fb.nonNullable.control<UserRole>(
         'EMPLOYEE',
         [roleValidator],
       ),
+    }, {
+      validators: (control: AbstractControl): ValidationErrors | null =>
+        control.get('role')?.value === 'ADMIN' &&
+        !validManagementText(String(control.get('reason')?.value ?? ''), 5, 500)
+          ? { adminReason: true } : null,
     });
 
   protected resetForm(): void {
@@ -120,6 +127,7 @@ export class AdminInvitations {
       username: '',
       email: '',
       role: 'EMPLOYEE',
+      reason: '',
     });
 
     this.invitationForm.enable({ emitEvent: false });
@@ -149,6 +157,7 @@ export class AdminInvitations {
       username: value.username.toLowerCase(),
       email: value.email,
       role: value.role,
+      ...(value.role === 'ADMIN' ? { reason: value.reason.trim() } : {}),
     };
 
     this.isLoading.set(true);

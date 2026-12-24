@@ -19,6 +19,7 @@ const returnPaths = new Set([
   '/my-bookings',
   '/change-password',
   '/admin/invitations',
+  '/admin/users',
 ]);
 
 function isSafeReturnUrl(url: string): boolean {

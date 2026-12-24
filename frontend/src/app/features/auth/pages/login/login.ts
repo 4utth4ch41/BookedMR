@@ -155,6 +155,7 @@ export class Login {
       '/my-bookings',
       '/change-password',
       '/admin/invitations',
+      '/admin/users',
     ]);
 
     const target = targets[0];
@@ -164,7 +165,7 @@ export class Login {
     }
 
     if (
-      target === '/admin/invitations' &&
+      target.startsWith('/admin/') &&
       !this.auth.isAdmin()
     ) {
       return '/home';

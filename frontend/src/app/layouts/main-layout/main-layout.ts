@@ -62,8 +62,8 @@ export class MainLayout {
 
     if (this.auth.isAdmin()) {
       items.push({
-        label: 'เชิญผู้ใช้งาน',
-        path: '/admin/invitations',
+        label: 'จัดการผู้ใช้งาน',
+        path: '/admin/users',
       });
     }
 
