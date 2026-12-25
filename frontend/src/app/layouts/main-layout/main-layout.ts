@@ -1,3 +1,4 @@
+import { AvatarService } from '../../features/user-management/services/avatar.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -27,6 +28,7 @@ import { AuthGenerationService } from '../../core/auth/auth-generation.service';
 
 @Component({
   selector: 'app-main-layout',
+  providers: [AvatarService],
   imports: [
     NgTemplateOutlet,
     RouterOutlet,
@@ -41,6 +43,7 @@ import { AuthGenerationService } from '../../core/auth/auth-generation.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MainLayout {
+  readonly avatar = inject(AvatarService);
   private readonly auth = inject(AuthService);
   private readonly generation = inject(AuthGenerationService);
   private readonly marker = this.generation.capture();

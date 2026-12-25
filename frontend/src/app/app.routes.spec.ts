@@ -274,6 +274,7 @@ describe('Application Routing', () => {
       const harness = await RouterTestingHarness.create('/home');
       const router = TestBed.inject(Router);
       const http = TestBed.inject(HttpTestingController);
+      loadAvatar(http);
       vi.spyOn(TestBed.inject(AuthOperationLockService), 'run').mockImplementation(op => op());
       vi.spyOn(TestBed.inject(AuthTabSyncService), 'publish').mockImplementation(() => {});
       const root = harness.routeNativeElement!;
@@ -334,6 +335,7 @@ describe('Application Routing', () => {
     signIn('ADMIN');
     const harness = await RouterTestingHarness.create('/admin/users/7');
     const http = TestBed.inject(HttpTestingController);
+    loadAvatar(http);
     const request = http.expectOne('/api/admin/users/7');
     expect(request.request.method).toBe('GET');
     request.flush({
@@ -362,6 +364,7 @@ describe('Application Routing', () => {
       signIn(role);
       const harness = await RouterTestingHarness.create('/profile');
       const http = TestBed.inject(HttpTestingController);
+      loadAvatar(http);
       const request = http.expectOne('/api/users/me');
       expect(request.request.method).toBe('GET');
       request.flush({
@@ -377,4 +380,65 @@ describe('Application Routing', () => {
       http.verify();
     });
   }
+
+  function loadAvatar(http: HttpTestingController) {
+    http.expectOne({method:'GET',url:'/api/users/me/avatar'}).flush({initials:'FL',png:null});
+  }
+
+  it('synchronizes saved avatars, preserves the previous image on failure and confirms removal', async () => {
+    signIn('EMPLOYEE');
+    const harness = await RouterTestingHarness.create('/profile');
+    const http = TestBed.inject(HttpTestingController);
+    loadAvatar(http);
+    http.expectOne('/api/users/me').flush({
+      id:1, username:'example.user', firstName:'First', lastName:'Last',
+      email:'fixture@example.org', role:'EMPLOYEE', status:'ACTIVE', createdAt:'2026-12-01T00:00:00Z',
+    });
+    harness.detectChanges();
+    const root = harness.routeNativeElement!;
+    const menu = root.querySelector('button[aria-controls="account-navigation"]')!;
+    const page = root.querySelector('app-my-profile')!;
+    const click = (label: string) => {
+      Array.from(page.querySelectorAll('button')).find(b => b.textContent.trim() === label)!.click();
+      harness.detectChanges();
+    };
+    const url = '/api/users/me/avatar';
+    const picker = page.querySelector<HTMLInputElement>('input[type=file]')!;
+    const file = new File(['fixture'], 'avatar.png', {type:'image/png'});
+    Object.defineProperty(picker, 'files', {value:[file]});
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL() { return 'blob:preview'; }
+      static override revokeObjectURL() {}
+    });
+    try {
+      for (const success of [true,false]) {
+        picker.dispatchEvent(new Event('change'));
+        harness.detectChanges();
+        expect(page.querySelector('img')?.getAttribute('src')).toBe('blob:preview');
+        expect(menu.querySelector('img')?.getAttribute('src')).not.toBe('blob:preview');
+        click('บันทึกรูป');
+        const put = http.expectOne({method:'PUT',url});
+        expect(put.request.body).toBe(file);
+        expect(put.request.headers.get('Content-Type')).toBe('image/png');
+        if (success) put.flush({initials:'FL',png:'YWJj'});
+        else put.flush({}, {status:503,statusText:'Unavailable'});
+        harness.detectChanges();
+        for (const el of [menu,page]) {
+          expect(el.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,YWJj');
+        }
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    click('ลบรูป');
+    http.expectNone(url);
+    click('ยืนยันการลบ');
+    http.expectOne({method:'DELETE',url}).flush({initials:'FL',png:null});
+    harness.detectChanges();
+    for (const el of [menu,page]) {
+      expect(el.querySelector('img')).toBeNull();
+      expect(el.textContent).toContain('FL');
+    }
+    http.verify();
+  });
 });

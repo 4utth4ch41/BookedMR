@@ -37,6 +37,9 @@ public class User {
     @Setter(AccessLevel.NONE)
     private String username;
 
+    @Column(name = "avatar_ref")
+    private java.util.UUID avatarRef;
+
     @Column(name = "email", nullable = false, length = 254)
     private String email;
 

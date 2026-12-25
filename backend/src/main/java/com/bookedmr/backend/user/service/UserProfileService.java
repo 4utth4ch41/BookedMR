@@ -30,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 @Transactional
 public class UserProfileService {
 
+    private final AvatarStorage avatars;
     private final UserRepository users;
     private final UserLoginSecurityRepository security;
     private final AuthSessionRepository sessions;
@@ -52,6 +53,26 @@ public class UserProfileService {
     // ดูโปรไฟล์ของบัญชีที่เข้าสู่ระบบ
     public UserProfile me(Long actor, UUID sid) {
         return toProfile(self(actor, sid));
+    }
+
+    public record Avatar(String initials, byte[] png) {}
+
+    public Avatar avatar(Long actor, UUID sid) {
+        User user = self(actor, sid);
+        return avatarResponse(user, avatars.read(user.getAvatarRef()));
+    }
+
+    public Avatar updateAvatar(Long actor, UUID sid, byte[] image) {
+        User user = self(actor, sid);
+        user.setAvatarRef(avatars.replace(user.getAvatarRef(), image));
+        audit(actor, actor, image == null ? "AVATAR_REMOVED" : "AVATAR_UPDATED", null);
+        return avatarResponse(user, image);
+    }
+
+    private Avatar avatarResponse(User user, byte[] image) {
+        String initials = Character.toString(user.getFirstName().codePointAt(0))
+                + Character.toString(user.getLastName().codePointAt(0));
+        return new Avatar(initials, image);
     }
 
     // แก้ไขชื่อและนามสกุลของตนเอง

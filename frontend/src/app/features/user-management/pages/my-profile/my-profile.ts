@@ -1,3 +1,4 @@
+import { AvatarService } from '../../services/avatar.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -26,6 +27,11 @@ export class MyProfile {
   private readonly api = inject(UserApiService);
   private readonly destroy = inject(DestroyRef);
 
+  readonly avatar = inject(AvatarService);
+  readonly preview = signal('');
+  readonly confirming = signal(false);
+  private selected?: File;
+
   readonly profile = signal<UserProfile | null>(null);
   readonly loading = signal(false);
   readonly saving = signal(false);
@@ -37,6 +43,7 @@ export class MyProfile {
   readonly lastName = signal('');
 
   constructor() {
+    this.destroy.onDestroy(() => this.cancelPreview());
     this.load();
   }
 
@@ -60,6 +67,7 @@ export class MyProfile {
   }
 
   private applyProfile(profile: UserProfile): void {
+    this.avatar.initials.set(Array.from(profile.firstName)[0] + Array.from(profile.lastName)[0]);
     this.profile.set(profile);
     this.firstName.set(profile.firstName);
     this.lastName.set(profile.lastName);
@@ -70,6 +78,8 @@ export class MyProfile {
 
     this.error.set('');
     this.success.set('');
+    this.cancelPreview();
+    this.confirming.set(false);
     this.editing.set(true);
   }
 
@@ -130,5 +140,40 @@ export class MyProfile {
         }
       },
     });
+  }
+
+  choose(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.avatar.busy()) return;
+    this.cancelPreview();
+    this.confirming.set(false);
+    this.avatar.error.set('');
+    this.avatar.success.set('');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+        !file.size || file.size > 5 * 1024 * 1024) {
+      this.avatar.error.set('กรุณาเลือกภาพ JPEG, PNG หรือ WebP ขนาดไม่เกิน 5 MB');
+      return;
+    }
+    this.selected = file;
+    this.preview.set(URL.createObjectURL(file));
+  }
+
+  cancelPreview() {
+    if (this.preview()) URL.revokeObjectURL(this.preview());
+    this.preview.set('');
+    this.selected = undefined;
+  }
+
+  upload() {
+    if (!this.selected || this.avatar.busy()) return;
+    this.avatar.upload(this.selected);
+    this.cancelPreview();
+  }
+
+  remove() {
+    if (!this.confirming() || this.avatar.busy()) return;
+    this.confirming.set(false);
+    this.avatar.remove();
   }
 }

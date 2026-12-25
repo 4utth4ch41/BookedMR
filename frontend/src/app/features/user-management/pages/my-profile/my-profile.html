@@ -41,8 +41,12 @@
     <div class="rounded-panel border border-border bg-surface p-6 shadow-card">
       <div class="flex flex-wrap items-center gap-4">
 
-        <div class="flex h-16 w-16 items-center justify-center rounded-full bg-primary-light text-xl font-bold text-primary">
-          {{ user.firstName.slice(0, 1) }}{{ user.lastName.slice(0, 1) }}
+        <div class="flex size-20 overflow-hidden items-center justify-center rounded-full bg-primary-light text-xl font-bold text-primary">
+          @if (preview() || avatar.image(); as image) {
+            <img [src]="image" [alt]="preview() ? 'ตัวอย่างรูปโปรไฟล์' : 'รูปโปรไฟล์'" class="size-full object-cover" />
+          } @else {
+            {{ avatar.initials() }}
+          }
         </div>
 
         <div class="min-w-0 flex-1">
@@ -60,6 +64,36 @@
         </div>
 
       </div>
+      @if (!editing()) {
+        <div class="mt-5 space-y-3 border-t border-border pt-4 text-sm" [attr.aria-busy]="avatar.busy()">
+          <p class="text-text-secondary">JPEG, PNG หรือ WebP ไม่เกิน 5 MB และไม่เกิน 4096 × 4096 พิกเซล</p>
+          <input #picker hidden type="file" accept="image/jpeg,image/png,image/webp" (change)="choose(picker)" />
+          <div class="flex flex-wrap items-center gap-3">
+            @if (avatar.busy()) {
+              <span role="status">กำลังดำเนินการกับรูปโปรไฟล์…</span>
+            } @else if (confirming()) {
+              <span>ต้องการลบรูปโปรไฟล์หรือไม่?</span>
+              <button type="button" class="rounded-control bg-danger px-4 py-2 text-white" (click)="remove()">ยืนยันการลบ</button>
+              <button type="button" (click)="confirming.set(false)">ยกเลิก</button>
+            } @else if (preview()) {
+              <button type="button" class="rounded-control bg-primary px-4 py-2 text-white hover:bg-primary-hover" (click)="upload()">บันทึกรูป</button>
+              <button type="button" (click)="cancelPreview()">ยกเลิก</button>
+            } @else {
+              <button type="button" class="rounded-control border border-primary px-4 py-2 font-medium text-primary hover:bg-primary-light" (click)="picker.click()">
+                {{ avatar.image() ? 'เปลี่ยนรูปโปรไฟล์' : 'เลือกรูปโปรไฟล์' }}
+              </button>
+              @if (avatar.image()) {
+                <button type="button" class="text-danger" (click)="confirming.set(true)">ลบรูป</button>
+              }
+              @if (avatar.error()) {
+                <button type="button" class="text-primary" (click)="avatar.load()">โหลดรูปอีกครั้ง</button>
+              }
+            }
+          </div>
+          @if (avatar.error()) { <p role="alert" class="text-danger">{{ avatar.error() }}</p> }
+          @if (avatar.success()) { <p role="status" class="text-success">{{ avatar.success() }}</p> }
+        </div>
+      }
     </div>
 
     <form (ngSubmit)="save()"

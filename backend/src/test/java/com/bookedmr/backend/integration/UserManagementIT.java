@@ -52,9 +52,13 @@ class UserManagementIT {
     private String adminToken;
     private String prefix;
 
+    @org.junit.jupiter.api.io.TempDir
+    static java.nio.file.Path avatarDir;
+
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) {
 
+        registry.add("bookedmr.avatar.directory", () -> avatarDir.resolve("private").toString());
         byte[] key = new byte[32];
         new java.security.SecureRandom().nextBytes(key);
 
@@ -3043,5 +3047,38 @@ class UserManagementIT {
                 statusBody("INACTIVE"), true).getStatus());
         assertTrue(injected.get(), "Expected failure injection was not reached");
         usr09ProveRollback(id, booking);
+    }
+
+    @Test
+    void avatarIsPrivateAndRequiresCsrf() throws Exception {
+        String path = "/api/users/me/avatar";
+        assertEquals(401, mvc.perform(get(path).secure(true)).andReturn().getResponse().getStatus());
+        String employee = issueToken(fixture("-avatar", "First", "Last", "ACTIVE", false));
+        var image = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4, 1), "png", image);
+        var put = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+                .secure(true).contentType("image/png").content(image.toByteArray())
+                .header("Authorization", "Bearer " + employee);
+        assertEquals(403, mvc.perform(put).andReturn().getResponse().getStatus());
+        var csrf = mvc.perform(get("/api/auth/csrf").secure(true)).andReturn().getResponse();
+        var cookie = csrf.getCookie("__Host-XSRF-TOKEN");
+        var header = json.readTree(csrf.getContentAsByteArray()).get("token").asString();
+        assertEquals(200, mvc.perform(put.cookie(cookie).header("X-XSRF-TOKEN", header))
+                .andReturn().getResponse().getStatus());
+        em.flush();
+        em.clear();
+        for (String bearer : new String[]{employee, adminToken}) {
+            var result = mvc.perform(get(path).secure(true).header("Authorization", "Bearer " + bearer))
+                    .andReturn().getResponse();
+            assertEquals(200, result.getStatus());
+            assertEquals("no-store", result.getHeader("Cache-Control"));
+            assertEquals(bearer.equals(adminToken), json.readTree(result.getContentAsByteArray()).get("png").isNull());
+        }
+        var delete = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path)
+                .secure(true).header("Authorization", "Bearer " + employee)
+                .cookie(cookie).header("X-XSRF-TOKEN", header);
+        var removed = mvc.perform(delete).andReturn().getResponse();
+        assertEquals(200, removed.getStatus());
+        assertTrue(json.readTree(removed.getContentAsByteArray()).get("png").isNull());
     }
 }

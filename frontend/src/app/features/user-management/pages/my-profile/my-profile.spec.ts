@@ -1,3 +1,6 @@
+import { AvatarService } from '../../services/avatar.service';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
@@ -36,13 +39,14 @@ describe('MyProfile', () => {
     await TestBed.configureTestingModule({
       imports: [MyProfile],
       providers: [
-        provideRouter([]),
+        provideRouter([]), AvatarService, provideHttpClient(), provideHttpClientTesting(),
         { provide: UserApiService, useValue: api },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(MyProfile);
     component = fixture.componentInstance;
+    TestBed.inject(HttpTestingController).expectOne('/api/users/me/avatar').flush({initials:'TU', png:null});
     fixture.detectChanges();
   });
 
@@ -252,5 +256,14 @@ describe('MyProfile', () => {
     );
 
     expect(link).not.toBeNull();
+  });
+
+  it('rejects SVG locally without uploading', () => {
+    const input = fixture.nativeElement.querySelector('input[type=file]');
+    Object.defineProperty(input, 'files', {value:[new File(['svg'], 'a.svg', {type:'image/svg+xml'})]});
+    component.choose(input);
+    expect(component.preview()).toBe('');
+    expect(component.avatar.error()).toContain('JPEG');
+    TestBed.inject(HttpTestingController).verify();
   });
 });
