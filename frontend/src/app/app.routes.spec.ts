@@ -441,4 +441,29 @@ describe('Application Routing', () => {
     }
     http.verify();
   });
+
+  for (const path of ['/admin/buildings', '/admin/buildings/1']) {
+    it(`BLD-08 redirects guest from ${path} to login`, async () => {
+      await RouterTestingHarness.create(path);
+      expect(TestBed.inject(Router).url).toBe('/login');
+    });
+
+    it(`BLD-08 blocks EMPLOYEE from ${path}`, async () => {
+      signIn('EMPLOYEE');
+      await RouterTestingHarness.create(path);
+      expect(TestBed.inject(Router).url).not.toBe(path);
+    });
+  }
+
+  it('BLD-08 allows ADMIN to open /admin/buildings', async () => {
+    signIn('ADMIN');
+    const harness = await RouterTestingHarness.create('/admin/buildings');
+    const http = TestBed.inject(HttpTestingController);
+    loadAvatar(http);
+    http.expectOne('/api/admin/buildings').flush([]);
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/admin/buildings');
+    expect(harness.routeNativeElement?.textContent).toContain('จัดการอาคารและชั้น');
+    http.verify();
+  });
 });

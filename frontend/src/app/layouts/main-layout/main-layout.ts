@@ -64,10 +64,16 @@ export class MainLayout {
     ];
 
     if (this.auth.isAdmin()) {
-      items.push({
-        label: 'จัดการผู้ใช้งาน',
-        path: '/admin/users',
-      });
+      items.push(
+        {
+          label: 'จัดการผู้ใช้งาน',
+          path: '/admin/users',
+        },
+        {
+          label: 'จัดการอาคารและชั้น',
+          path: '/admin/buildings',
+        },
+      );
     }
 
     return items;

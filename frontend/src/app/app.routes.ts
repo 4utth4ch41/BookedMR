@@ -128,6 +128,24 @@ export const routes: Routes = [
           import('./features/auth/pages/admin-invitations/admin-invitations')
             .then(m => m.AdminInvitations),
       },
+      {
+        path: 'admin/buildings',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'จัดการอาคารและชั้น | BookedMR',
+        loadComponent: () =>
+          import('./features/location-management/pages/building-list/building-list')
+            .then(m => m.BuildingList),
+      },
+      {
+        path: 'admin/buildings/:id',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'รายละเอียดอาคาร | BookedMR',
+        loadComponent: () =>
+          import('./features/location-management/pages/building-detail/building-detail')
+            .then(m => m.BuildingDetail),
+      },
     ],
   },
 

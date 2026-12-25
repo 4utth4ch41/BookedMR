@@ -1,0 +1,238 @@
+<div class="mx-auto max-w-6xl space-y-6">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <a routerLink="/admin/buildings" class="text-sm text-primary hover:underline">&larr; กลับหน้ารายการอาคาร</a>
+      @if (building(); as b) {
+        <div class="mt-2 flex flex-wrap items-center gap-3">
+          <h1 class="text-2xl font-bold text-text-primary">{{ b.code }} — {{ b.name }}</h1>
+          <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+                [class]="b.status === 'ACTIVE' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'">
+            {{ b.status === 'ACTIVE' ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+          </span>
+        </div>
+        @if (b.status === 'INACTIVE') {
+          <p class="mt-1 text-sm text-danger">
+            อาคารนี้ถูกปิดใช้งาน ชั้นภายในอาคารจะไม่สามารถจองได้จนกว่าจะเปิดใช้งานอาคารอีกครั้ง
+          </p>
+        }
+      }
+    </div>
+    <button type="button"
+            (click)="openCreate()"
+            [disabled]="!building()"
+            class="rounded-control bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60">
+      + เพิ่มชั้น
+    </button>
+  </div>
+
+  @if (success()) {
+    <div role="status" class="rounded-control border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+      {{ success() }}
+    </div>
+  }
+  @if (error()) {
+    <div role="alert" class="rounded-control border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ error() }}
+    </div>
+  }
+
+  <div class="rounded-panel border border-border bg-surface p-4 shadow-card">
+    <form (ngSubmit)="loadFloors()" class="flex flex-wrap items-end gap-3">
+      <div class="min-w-[200px] flex-1">
+        <label class="mb-1 block text-xs font-medium text-text-secondary">ค้นหารหัสหรือชื่อชั้น</label>
+        <input type="text"
+               name="search"
+               [ngModel]="search()"
+               (ngModelChange)="search.set($event)"
+               placeholder="เช่น FL-01 หรือ ชั้น 1"
+               class="w-full rounded-control border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none" />
+      </div>
+      <div class="w-44">
+        <label class="mb-1 block text-xs font-medium text-text-secondary">สถานะ</label>
+        <select name="statusFilter"
+                [ngModel]="statusFilter()"
+                (ngModelChange)="statusFilter.set($event); loadFloors()"
+                class="w-full rounded-control border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none">
+          <option value="">ทั้งหมด</option>
+          <option value="ACTIVE">เปิดใช้งาน</option>
+          <option value="INACTIVE">ปิดใช้งาน</option>
+        </select>
+      </div>
+      <button type="submit"
+              class="rounded-control border border-primary px-4 py-2 text-sm font-medium text-primary hover:bg-primary-light">
+        ค้นหา
+      </button>
+    </form>
+  </div>
+
+  <div class="rounded-panel border border-border bg-surface shadow-card overflow-hidden">
+    @if (loading()) {
+      <p class="p-6 text-center text-sm text-text-secondary">กำลังโหลดรายการชั้น…</p>
+    } @else if (floors().length === 0) {
+      <p class="p-6 text-center text-sm text-text-secondary">ยังไม่มีข้อมูลชั้นในอาคารนี้</p>
+    } @else {
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-border bg-background text-xs text-text-secondary">
+            <tr>
+              <th class="px-4 py-3">รหัส</th>
+              <th class="px-4 py-3">ชื่อชั้น</th>
+              <th class="px-4 py-3 text-center">ลำดับ</th>
+              <th class="px-4 py-3">สถานะที่บันทึก</th>
+              <th class="px-4 py-3">สถานะใช้งานจริง</th>
+              <th class="px-4 py-3 text-right">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            @for (f of floors(); track f.id) {
+              <tr class="hover:bg-background/50">
+                <td class="px-4 py-3 font-medium text-text-primary">{{ f.code }}</td>
+                <td class="px-4 py-3">
+                  <span class="font-medium text-text-primary">{{ f.name }}</span>
+                </td>
+                <td class="px-4 py-3 text-center text-text-secondary">{{ f.displayOrder }}</td>
+                <td class="px-4 py-3">
+                  <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+                        [class]="f.status === 'ACTIVE' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'">
+                    {{ f.status === 'ACTIVE' ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+                  </span>
+                </td>
+                <td class="px-4 py-3">
+                  @if (f.effectiveStatus === 'ACTIVE') {
+                    <span class="text-xs font-medium text-success">พร้อมใช้งาน</span>
+                  } @else {
+                    <span class="text-xs font-medium text-danger">
+                      {{ f.unavailableReason === 'BUILDING_INACTIVE' ? 'ไม่พร้อมใช้งาน (อาคารปิด)' : 'ไม่พร้อมใช้งาน (ชั้นปิด)' }}
+                    </span>
+                  }
+                </td>
+                <td class="px-4 py-3 text-right space-x-3">
+                  <button type="button" (click)="openEdit(f)" class="text-text-secondary hover:text-primary">แก้ไข</button>
+                  <button type="button"
+                          (click)="openStatusModal(f)"
+                          [class]="f.status === 'ACTIVE' ? 'text-danger hover:underline' : 'text-success hover:underline'">
+                    {{ f.status === 'ACTIVE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="divide-y divide-border md:hidden">
+        @for (f of floors(); track f.id) {
+          <div class="space-y-2 p-4 text-sm">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="font-semibold text-text-primary">{{ f.code }} — {{ f.name }}</p>
+                <p class="text-xs text-text-secondary">ลำดับ {{ f.displayOrder }}</p>
+                @if (f.effectiveStatus === 'INACTIVE') {
+                  <p class="text-xs text-danger">
+                    {{ f.unavailableReason === 'BUILDING_INACTIVE' ? 'ไม่พร้อมใช้งาน (อาคารปิด)' : 'ไม่พร้อมใช้งาน (ชั้นปิด)' }}
+                  </p>
+                }
+              </div>
+              <span class="inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium"
+                    [class]="f.status === 'ACTIVE' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'">
+                {{ f.status === 'ACTIVE' ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+              </span>
+            </div>
+            <div class="flex gap-3 pt-1">
+              <button type="button" (click)="openEdit(f)" class="text-text-secondary hover:text-primary">แก้ไข</button>
+              <button type="button"
+                      (click)="openStatusModal(f)"
+                      [class]="f.status === 'ACTIVE' ? 'text-danger' : 'text-success'">
+                {{ f.status === 'ACTIVE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  @if (formOpen()) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+      <div class="w-full max-w-md rounded-panel bg-surface p-6 shadow-card space-y-4">
+        <h2 class="text-lg font-bold text-text-primary">
+          {{ editingId() === null ? 'เพิ่มชั้นใหม่' : 'แก้ไขข้อมูลชั้น' }}
+        </h2>
+        @if (formError()) {
+          <p role="alert" class="rounded-control bg-danger/10 px-3 py-2 text-sm text-danger">{{ formError() }}</p>
+        }
+        <form (ngSubmit)="saveFloor()" class="space-y-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-text-secondary">รหัสชั้น (A-Z, 0-9, -, _)</label>
+            <input type="text" name="code" required maxlength="50"
+                   [ngModel]="code()" (ngModelChange)="code.set($event)"
+                   class="w-full rounded-control border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-text-secondary">ชื่อชั้น</label>
+            <input type="text" name="name" required maxlength="100"
+                   [ngModel]="name()" (ngModelChange)="name.set($event)"
+                   class="w-full rounded-control border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-medium text-text-secondary">ลำดับการแสดงผล (&ge; 0)</label>
+            <input type="number" name="displayOrder" min="0" required
+                   [ngModel]="displayOrder()" (ngModelChange)="displayOrder.set($event)"
+                   class="w-full rounded-control border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" (click)="closeForm()"
+                    class="rounded-control border border-border px-4 py-2 text-sm text-text-secondary">
+              ยกเลิก
+            </button>
+            <button type="submit" [disabled]="saving()"
+                    class="rounded-control bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60">
+              {{ saving() ? 'กำลังบันทึก…' : 'บันทึก' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  @if (statusTarget(); as target) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+      <div class="w-full max-w-md rounded-panel bg-surface p-6 shadow-card space-y-4">
+        <h2 class="text-lg font-bold text-text-primary">
+          {{ nextStatus() === 'ACTIVE' ? 'ยืนยันเปิดใช้งานชั้น' : 'ยืนยันปิดใช้งานชั้น' }}
+        </h2>
+        <p class="text-sm text-text-secondary">
+          ชั้น: <strong>{{ target.code }} — {{ target.name }}</strong>
+        </p>
+        @if (statusError()) {
+          <p role="alert" class="rounded-control bg-danger/10 px-3 py-2 text-sm text-danger">{{ statusError() }}</p>
+        }
+        <form (ngSubmit)="submitStatus()" class="space-y-3">
+          <div>
+            <label class="mb-1 block text-xs font-medium text-text-secondary">เหตุผล (5–500 ตัวอักษร)</label>
+            <textarea name="reason" rows="3" required
+                      [ngModel]="reason()" (ngModelChange)="reason.set($event)"
+                      class="w-full rounded-control border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none"></textarea>
+          </div>
+          <label class="flex items-center gap-2 text-sm text-text-primary">
+            <input type="checkbox" name="confirmed"
+                   [ngModel]="confirmed()" (ngModelChange)="confirmed.set($event)" />
+            ฉันยืนยันการเปลี่ยนสถานะชั้นนี้
+          </label>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" (click)="closeStatusModal()"
+                    class="rounded-control border border-border px-4 py-2 text-sm text-text-secondary">
+              ยกเลิก
+            </button>
+            <button type="submit" [disabled]="saving()"
+                    [class]="nextStatus() === 'ACTIVE'
+                      ? 'rounded-control bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60'
+                      : 'rounded-control bg-danger px-4 py-2 text-sm font-medium text-white disabled:opacity-60'">
+              {{ saving() ? 'กำลังดำเนินการ…' : 'ยืนยัน' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>
