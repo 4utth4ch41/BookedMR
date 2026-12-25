@@ -60,6 +60,11 @@ public interface MeetingRoomRepository
           AND (:status IS NULL OR r.status = :status)
           AND (:minCapacity IS NULL
                OR r.capacity >= :minCapacity)
+          AND (:equipmentId IS NULL OR EXISTS (
+              SELECT re FROM RoomEquipment re
+              WHERE re.id.roomId = r.id
+                AND re.id.equipmentId = :equipmentId
+          ))
         """)
     Page<MeetingRoom> search(
             @Param("pattern") String pattern,
@@ -67,6 +72,7 @@ public interface MeetingRoomRepository
             @Param("floorId") Long floorId,
             @Param("status") LocationStatus status,
             @Param("minCapacity") Integer minCapacity,
+            @Param("equipmentId") Long equipmentId,
             Pageable pageable);
 
     // ตรวจสอบรายการจองที่กำลังดำเนินอยู่หรืออยู่ในอนาคต

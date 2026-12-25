@@ -31,6 +31,7 @@ public class AdminRoomController {
             @RequestParam(required = false) Long floorId,
             @RequestParam(required = false) LocationStatus status,
             @RequestParam(required = false) Integer minCapacity,
+            @RequestParam(required = false) Long equipmentId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
@@ -44,6 +45,7 @@ public class AdminRoomController {
                         floorId,
                         status,
                         minCapacity,
+                        equipmentId,
                         page,
                         size
                 ));

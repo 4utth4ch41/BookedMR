@@ -19,9 +19,11 @@ import com.bookedmr.backend.room.service.RoomFailure;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-@RestControllerAdvice(
-        assignableTypes = AdminRoomController.class
-)
+@RestControllerAdvice(assignableTypes = {
+        AdminRoomController.class,
+        AdminEquipmentController.class,
+        AdminRoomEquipmentController.class
+})
 public class RoomErrors {
 
     // Business Rule Error

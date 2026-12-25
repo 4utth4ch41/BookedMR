@@ -57,6 +57,7 @@ public class RoomService {
             Long floorId,
             LocationStatus status,
             Integer minCapacity,
+            Long equipmentId,
             int page,
             int size
     ) {
@@ -69,6 +70,7 @@ public class RoomService {
         if (buildingId != null) RoomValidation.id(buildingId);
         if (floorId != null) RoomValidation.id(floorId);
         if (minCapacity != null) RoomValidation.capacity(minCapacity);
+        if (equipmentId != null) RoomValidation.id(equipmentId);
 
         var pageable = PageRequest.of(
                 page,
@@ -82,6 +84,7 @@ public class RoomService {
                 floorId,
                 status,
                 minCapacity,
+                equipmentId,
                 pageable
         );
 
