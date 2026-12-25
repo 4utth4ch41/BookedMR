@@ -24,7 +24,10 @@ import lombok.extern.slf4j.Slf4j;
         AdminEquipmentController.class,
         AdminRoomEquipmentController.class,
         AdminRoomImageController.class,
-        RoomImageController.class
+        RoomImageController.class,
+        AdminOperatingHoursController.class,
+        AdminRoomOperatingHoursController.class,
+        AdminRoomMaintenanceController.class
 })
 public class RoomErrors {
 

@@ -75,7 +75,7 @@ class BootstrapSchemaIT {
         factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate"));
         factory.afterPropertiesSet();
         try {
-            assertEquals(12, factory.getObject().getMetamodel().getEntities().size());
+            assertEquals(15, factory.getObject().getMetamodel().getEntities().size());
         } finally {
             factory.destroy();
         }
