@@ -1,0 +1,453 @@
+<div class="mx-auto max-w-7xl space-y-6">
+
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold text-text-primary">
+        จัดการห้องประชุม
+      </h1>
+      <p class="mt-1 text-sm text-text-secondary">
+        จัดการข้อมูลห้องประชุม อุปกรณ์ และการให้บริการ
+      </p>
+    </div>
+
+    <button type="button" (click)="openCreate()"
+      [disabled]="saving()"
+      class="rounded-control bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-60">
+      + เพิ่มห้องประชุม
+    </button>
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2">
+    <a routerLink="/admin/equipment"
+      class="rounded-panel border border-border bg-surface p-4 shadow-card hover:border-primary">
+      <p class="font-semibold text-primary">จัดการอุปกรณ์</p>
+      <p class="mt-1 text-xs text-text-secondary">
+        เพิ่มและจัดการข้อมูลอุปกรณ์ส่วนกลาง
+      </p>
+    </a>
+
+    <a routerLink="/admin/operating-hours"
+      class="rounded-panel border border-border bg-surface p-4 shadow-card hover:border-primary">
+      <p class="font-semibold text-primary">เวลาเปิด–ปิดบริการ</p>
+      <p class="mt-1 text-xs text-text-secondary">
+        กำหนดเวลาให้บริการส่วนกลาง
+      </p>
+    </a>
+  </div>
+
+  @if (success()) {
+    <div role="status"
+      class="rounded-control border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+      {{ success() }}
+    </div>
+  }
+
+  @if (lookupError()) {
+    <div role="alert" class="rounded-control bg-danger/10 p-3 text-sm text-danger">
+      โหลดข้อมูลตัวเลือกไม่สำเร็จ: {{ lookupError() }}
+      <button type="button" (click)="loadLookups()" class="ml-2 underline">
+        ลองใหม่
+      </button>
+    </div>
+  }
+
+  <div class="rounded-panel border border-border bg-surface p-4 shadow-card">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+
+      <label class="block text-xs font-medium text-text-secondary">
+        ค้นหารหัสหรือชื่อห้อง
+        <input type="search"
+          [ngModel]="search()"
+          (ngModelChange)="onSearch($event)"
+          placeholder="ค้นหาห้องประชุม..."
+          class="mt-1 w-full rounded-control border border-border px-3 py-2 text-sm" />
+      </label>
+
+      <label class="block text-xs font-medium text-text-secondary">
+        อาคาร
+        <select [ngModel]="buildingFilter()"
+          (ngModelChange)="changeBuildingFilter($event)"
+          class="mt-1 w-full rounded-control border border-border px-3 py-2 text-sm">
+          <option [ngValue]="null">ทุกอาคาร</option>
+          @for (b of buildings(); track b.id) {
+            <option [ngValue]="b.id">{{ b.code }} — {{ b.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="block text-xs font-medium text-text-secondary">
+        ชั้น
+        <select [ngModel]="floorFilter()"
+          (ngModelChange)="floorFilter.set($event); load(true)"
+          [disabled]="buildingFilter() === null"
+          class="mt-1 w-full rounded-control border border-border px-3 py-2 text-sm disabled:opacity-50">
+          <option [ngValue]="null">ทุกชั้น</option>
+          @for (f of floors(); track f.id) {
+            <option [ngValue]="f.id">{{ f.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="block text-xs font-medium text-text-secondary">
+        สถานะห้อง
+        <select [ngModel]="statusFilter()"
+          (ngModelChange)="statusFilter.set($event); load(true)"
+          class="mt-1 w-full rounded-control border border-border px-3 py-2 text-sm">
+          <option value="">ทุกสถานะ</option>
+          <option value="ACTIVE">เปิดใช้งาน</option>
+          <option value="INACTIVE">ปิดใช้งาน</option>
+        </select>
+      </label>
+
+      <label class="block text-xs font-medium text-text-secondary">
+        ความจุขั้นต่ำ (คน)
+        <input type="number" min="1" step="1"
+          [ngModel]="capacityFilter()"
+          (ngModelChange)="capacityFilter.set($event); load(true)"
+          placeholder="ไม่จำกัด"
+          class="mt-1 w-full rounded-control border border-border px-3 py-2 text-sm" />
+      </label>
+
+      <label class="block text-xs font-medium text-text-secondary">
+        อุปกรณ์
+        <select [ngModel]="equipmentFilter()"
+          (ngModelChange)="equipmentFilter.set($event); load(true)"
+          class="mt-1 w-full rounded-control border border-border px-3 py-2 text-sm">
+          <option [ngValue]="null">ทุกอุปกรณ์</option>
+          @for (e of equipment(); track e.id) {
+            <option [ngValue]="e.id">
+              {{ e.name }}{{ e.status === 'INACTIVE' ? ' (ปิดใช้งาน)' : '' }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="mt-4 flex justify-end">
+      <button type="button" (click)="clearFilters()"
+        class="rounded-control border border-border px-4 py-2 text-sm text-text-secondary hover:text-primary">
+        ล้างตัวกรอง
+      </button>
+    </div>
+  </div>
+
+  <div class="overflow-hidden rounded-panel border border-border bg-surface shadow-card">
+    @if (loading()) {
+      <p role="status" class="p-10 text-center text-sm text-text-secondary">
+        กำลังโหลดรายการห้องประชุม…
+      </p>
+    } @else if (error()) {
+      <div role="alert" class="space-y-3 p-8 text-center">
+        <p class="text-sm text-danger">{{ error() }}</p>
+        <button type="button" (click)="load()"
+          class="text-sm font-medium text-primary underline">
+          ลองใหม่
+        </button>
+      </div>
+    } @else if (rooms().length === 0) {
+      <div class="space-y-2 p-10 text-center">
+        <p class="font-medium text-text-primary">ไม่พบห้องประชุม</p>
+        <p class="text-sm text-text-secondary">
+          ลองเปลี่ยนตัวกรอง หรือเพิ่มห้องประชุมใหม่
+        </p>
+      </div>
+    } @else {
+
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b border-border bg-background text-xs text-text-secondary">
+            <tr>
+              <th class="px-4 py-3">รหัส / ชื่อห้อง</th>
+              <th class="px-4 py-3">ตำแหน่ง</th>
+              <th class="px-4 py-3 text-center">ความจุ</th>
+              <th class="px-4 py-3">สถานะ</th>
+              <th class="px-4 py-3 text-right">จัดการ</th>
+            </tr>
+          </thead>
+
+          <tbody class="divide-y divide-border">
+            @for (r of rooms(); track r.id) {
+              <tr class="hover:bg-background/50">
+                <td class="px-4 py-3">
+                  <p class="text-xs text-text-secondary">{{ r.code }}</p>
+                  <a [routerLink]="['/admin/rooms', r.id]"
+                    class="font-medium text-primary hover:underline">
+                    {{ r.name }}
+                  </a>
+                </td>
+
+                <td class="px-4 py-3">
+                  <p>{{ r.buildingName }}</p>
+                  <p class="text-xs text-text-secondary">{{ r.floorName }}</p>
+                </td>
+
+                <td class="px-4 py-3 text-center">{{ r.capacity }} คน</td>
+
+                <td class="px-4 py-3">
+                  <span class="rounded-full px-2.5 py-1 text-xs font-medium"
+                    [class]="r.status === 'ACTIVE' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'">
+                    {{ statusLabel(r.status) }}
+                  </span>
+
+                  @if (r.status !== r.effectiveStatus) {
+                    <p class="mt-1 text-xs text-warning">
+                      อาคารหรือชั้นปิดใช้งาน
+                    </p>
+                  }
+                </td>
+
+                <td class="px-4 py-3">
+                  <div class="flex flex-wrap justify-end gap-3">
+                    <a [routerLink]="['/admin/rooms', r.id]"
+                      class="text-primary hover:underline">รายละเอียด</a>
+
+                    <button type="button" (click)="openEdit(r)"
+                      class="text-text-secondary hover:text-primary">แก้ไข</button>
+
+                    <button type="button" (click)="openStatusModal(r)"
+                      [class]="r.status === 'ACTIVE' ? 'text-danger' : 'text-success'">
+                      {{ r.status === 'ACTIVE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="divide-y divide-border md:hidden">
+        @for (r of rooms(); track r.id) {
+          <div class="space-y-3 p-4 text-sm">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-xs text-text-secondary">{{ r.code }}</p>
+                <p class="font-semibold">{{ r.name }}</p>
+              </div>
+
+              <span class="rounded-full px-2.5 py-1 text-xs"
+                [class]="r.status === 'ACTIVE' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'">
+                {{ statusLabel(r.status) }}
+              </span>
+            </div>
+
+            <p class="text-text-secondary">
+              {{ r.buildingName }} / {{ r.floorName }} · {{ r.capacity }} คน
+            </p>
+
+            @if (r.status !== r.effectiveStatus) {
+              <p class="text-xs text-warning">อาคารหรือชั้นปิดใช้งาน</p>
+            }
+
+            <div class="flex flex-wrap gap-4">
+              <a [routerLink]="['/admin/rooms', r.id]" class="text-primary">
+                รายละเอียด
+              </a>
+              <button type="button" (click)="openEdit(r)">แก้ไข</button>
+              <button type="button" (click)="openStatusModal(r)"
+                [class]="r.status === 'ACTIVE' ? 'text-danger' : 'text-success'">
+                {{ r.status === 'ACTIVE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 text-sm">
+      <p class="text-text-secondary">
+        ทั้งหมด {{ totalElements() }} รายการ
+      </p>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select aria-label="จำนวนรายการต่อหน้า"
+          [ngModel]="size()"
+          (ngModelChange)="changePageSize($event)"
+          class="rounded-control border border-border px-2 py-1.5">
+          @for (s of pageSizes; track s) {
+            <option [ngValue]="s">{{ s }} / หน้า</option>
+          }
+        </select>
+
+        <button type="button" (click)="changePage(page() - 1)"
+          [disabled]="page() === 0 || loading()"
+          class="rounded-control border border-border px-3 py-1.5 disabled:opacity-40">
+          ก่อนหน้า
+        </button>
+
+        <span class="text-xs text-text-secondary">
+          {{ totalPages() === 0 ? 0 : page() + 1 }} / {{ totalPages() }}
+        </span>
+
+        <button type="button" (click)="changePage(page() + 1)"
+          [disabled]="page() + 1 >= totalPages() || loading()"
+          class="rounded-control border border-border px-3 py-1.5 disabled:opacity-40">
+          ถัดไป
+        </button>
+      </div>
+    </div>
+  </div>
+
+  @if (formOpen()) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog" aria-modal="true" aria-labelledby="room-form-title">
+
+      <div class="max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-panel bg-surface p-6 shadow-card">
+
+        <h2 id="room-form-title" class="text-lg font-bold">
+          {{ editingId() === null ? 'เพิ่มห้องประชุม' : 'แก้ไขห้องประชุม' }}
+        </h2>
+
+        @if (formError()) {
+          <p role="alert" class="rounded-control bg-danger/10 p-3 text-sm text-danger">
+            {{ formError() }}
+          </p>
+        }
+
+        <form (ngSubmit)="saveRoom()" class="space-y-4">
+          <fieldset [disabled]="saving()" class="space-y-4">
+
+            @if (editingId() === null) {
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class="block text-sm">
+                  อาคาร *
+                  <select name="building" required
+                    [ngModel]="buildingId()"
+                    (ngModelChange)="changeFormBuilding($event)"
+                    class="mt-1 w-full rounded-control border border-border px-3 py-2">
+                    <option [ngValue]="null">เลือกอาคาร</option>
+                    @for (b of buildings(); track b.id) {
+                      <option [ngValue]="b.id">{{ b.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="block text-sm">
+                  ชั้น *
+                  <select name="floor" required
+                    [disabled]="buildingId() === null"
+                    [ngModel]="floorId()"
+                    (ngModelChange)="floorId.set($event)"
+                    class="mt-1 w-full rounded-control border border-border px-3 py-2">
+                    <option [ngValue]="null">เลือกชั้น</option>
+                    @for (f of formFloors(); track f.id) {
+                      <option [ngValue]="f.id">{{ f.name }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+            }
+
+            <label class="block text-sm">
+              รหัสห้องประชุม *
+              <input name="code" required maxlength="50"
+                [ngModel]="code()" (ngModelChange)="code.set($event)"
+                placeholder="MR-001"
+                class="mt-1 w-full rounded-control border border-border px-3 py-2" />
+              <span class="text-xs text-text-secondary">A-Z, 0-9, -, _</span>
+            </label>
+
+            <label class="block text-sm">
+              ชื่อห้องประชุม *
+              <input name="name" required maxlength="150"
+                [ngModel]="name()" (ngModelChange)="name.set($event)"
+                class="mt-1 w-full rounded-control border border-border px-3 py-2" />
+            </label>
+
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="block text-sm">
+                ความจุ (คน) *
+                <input type="number" name="capacity" required min="1" step="1"
+                  [ngModel]="capacity()" (ngModelChange)="capacity.set($event)"
+                  class="mt-1 w-full rounded-control border border-border px-3 py-2" />
+              </label>
+
+              <label class="block text-sm">
+                ลำดับการแสดงผล *
+                <input type="number" name="displayOrder" required min="0" step="1"
+                  [ngModel]="displayOrder()" (ngModelChange)="displayOrder.set($event)"
+                  class="mt-1 w-full rounded-control border border-border px-3 py-2" />
+              </label>
+            </div>
+
+            <label class="block text-sm">
+              รายละเอียด
+              <textarea name="description" rows="3"
+                [ngModel]="description()" (ngModelChange)="description.set($event)"
+                class="mt-1 w-full rounded-control border border-border px-3 py-2"></textarea>
+            </label>
+
+            @if (editingId() === null) {
+              <p class="rounded-control bg-primary-light p-3 text-xs text-primary">
+                ห้องประชุมใหม่จะอยู่ในสถานะปิดใช้งาน จนกว่าจะตั้งค่าและเปิดใช้งาน
+              </p>
+            }
+          </fieldset>
+
+          <div class="flex justify-end gap-2">
+            <button type="button" (click)="closeForm()" [disabled]="saving()"
+              class="rounded-control border border-border px-4 py-2 text-sm">
+              ยกเลิก
+            </button>
+            <button type="submit" [disabled]="saving()"
+              class="rounded-control bg-primary px-4 py-2 text-sm text-white disabled:opacity-60">
+              {{ saving() ? 'กำลังบันทึก…' : 'บันทึก' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  @if (statusTarget(); as target) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog" aria-modal="true" aria-labelledby="room-status-title">
+
+      <div class="w-full max-w-md space-y-4 rounded-panel bg-surface p-6 shadow-card">
+        <h2 id="room-status-title" class="text-lg font-bold">
+          ยืนยัน{{ statusLabel(nextStatus()) }}ห้องประชุม
+        </h2>
+
+        <p class="text-sm text-text-secondary">
+          {{ target.code }} — {{ target.name }}
+        </p>
+
+        @if (statusError()) {
+          <p role="alert" class="rounded-control bg-danger/10 p-3 text-sm text-danger">
+            {{ statusError() }}
+          </p>
+        }
+
+        <form (ngSubmit)="submitStatus()" class="space-y-4">
+          <fieldset [disabled]="saving()" class="space-y-3">
+            <label class="block text-sm">
+              เหตุผล (5–500 ตัวอักษร)
+              <textarea name="reason" rows="3" required
+                [ngModel]="reason()" (ngModelChange)="reason.set($event)"
+                class="mt-1 w-full rounded-control border border-border px-3 py-2"></textarea>
+            </label>
+
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="confirmed"
+                [ngModel]="confirmed()" (ngModelChange)="confirmed.set($event)" />
+              ฉันยืนยันการเปลี่ยนสถานะห้องประชุมนี้
+            </label>
+          </fieldset>
+
+          <div class="flex justify-end gap-2">
+            <button type="button" (click)="closeStatusModal()" [disabled]="saving()"
+              class="rounded-control border border-border px-4 py-2 text-sm">
+              ยกเลิก
+            </button>
+
+            <button type="submit" [disabled]="saving()"
+              class="rounded-control px-4 py-2 text-sm text-white disabled:opacity-60"
+              [class]="nextStatus() === 'ACTIVE' ? 'bg-primary' : 'bg-danger'">
+              {{ saving() ? 'กำลังดำเนินการ…' : 'ยืนยัน' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

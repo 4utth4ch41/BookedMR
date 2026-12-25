@@ -466,4 +466,71 @@ describe('Application Routing', () => {
     expect(harness.routeNativeElement?.textContent).toContain('จัดการอาคารและชั้น');
     http.verify();
   });
+
+  const roomManagementRoutes = [
+    '/admin/rooms',
+    '/admin/rooms/7',
+    '/admin/equipment',
+    '/admin/operating-hours',
+  ];
+
+  for (const path of roomManagementRoutes) {
+    it(`M04 redirects guests from ${path}`, async () => {
+      await RouterTestingHarness.create(path);
+      expect(TestBed.inject(Router).url).toBe('/login');
+      TestBed.inject(HttpTestingController)
+        .expectNone(req => req.url.startsWith('/api/admin/'));
+    });
+
+    it(`M04 blocks employees from ${path}`, async () => {
+      signIn('EMPLOYEE');
+      await RouterTestingHarness.create(path);
+      expect(TestBed.inject(Router).url).toBe('/home');
+      const http = TestBed.inject(HttpTestingController);
+      http.expectNone(req => req.url.startsWith('/api/admin/rooms'));
+      http.expectNone(req => req.url.startsWith('/api/admin/equipment'));
+      http.expectNone(req => req.url.startsWith('/api/admin/operating-hours'));
+    });
+  }
+
+  it('M04 allows ADMIN access to every room-management route', async () => {
+    signIn('ADMIN');
+    const harness = await RouterTestingHarness.create('/home');
+    const http = TestBed.inject(HttpTestingController);
+    loadAvatar(http);
+
+    for (const path of roomManagementRoutes) {
+      await harness.navigateByUrl(path);
+      expect(TestBed.inject(Router).url).toBe(path);
+
+      if (path === '/admin/rooms') {
+        http.expectOne('/api/admin/buildings').flush([]);
+        http.expectOne('/api/admin/equipment?page=0&size=100').flush({
+          content: [], page: 0, size: 100, totalElements: 0, totalPages: 0,
+        });
+        http.expectOne('/api/admin/rooms?page=0&size=10').flush({
+          content: [], page: 0, size: 10, totalElements: 0, totalPages: 0,
+        });
+      } else if (path === '/admin/rooms/7') {
+        http.expectOne('/api/admin/rooms/7').flush({
+          id: 7, buildingId: 2, buildingCode: 'BLD-A', buildingName: 'อาคาร A',
+          floorId: 3, floorCode: 'FL-01', floorName: 'ชั้น 1', code: 'MR-07',
+          name: 'ห้องประชุม 7', capacity: 8, description: null, displayOrder: 0,
+          hasImage: false, status: 'INACTIVE', buildingStatus: 'ACTIVE',
+          floorStatus: 'ACTIVE', effectiveStatus: 'INACTIVE',
+          unavailableReason: null, createdAt: '2026-12-25T00:00:00Z',
+          updatedAt: '2026-12-25T00:00:00Z',
+        });
+      } else if (path === '/admin/equipment') {
+        http.expectOne('/api/admin/equipment?page=0&size=10').flush({
+          content: [], page: 0, size: 10, totalElements: 0, totalPages: 0,
+        });
+      } else {
+        http.expectOne('/api/admin/operating-hours').flush([]);
+      }
+      harness.detectChanges();
+    }
+
+    http.verify();
+  });
 });

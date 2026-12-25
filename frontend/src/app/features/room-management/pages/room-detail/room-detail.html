@@ -1,0 +1,407 @@
+<section class="mx-auto max-w-7xl space-y-6">
+
+  <nav class="text-sm text-text-secondary">
+    <a routerLink="/admin/rooms" class="hover:text-primary">
+      ← กลับไปยังรายการห้องประชุม
+    </a>
+  </nav>
+
+  @if (error()) {
+    <div role="alert"
+      class="rounded-card border border-danger bg-danger-light p-4 text-sm text-danger">
+      {{ error() }}
+      @if (roomId() !== null) {
+        <button type="button" (click)="reload()"
+          class="ml-2 underline">
+          โหลดข้อมูลใหม่
+        </button>
+      }
+    </div>
+  }
+
+  @if (success()) {
+    <div role="status"
+      class="rounded-card bg-success-light p-4 text-sm text-success">
+      {{ success() }}
+    </div>
+  }
+
+  @if (loading()) {
+    <div role="status"
+      class="animate-pulse rounded-panel border border-border bg-surface p-8">
+      กำลังโหลดข้อมูลห้องประชุม...
+    </div>
+  } @else if (room(); as r) {
+
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="break-words text-2xl font-bold text-text-primary">
+          {{ r.name }}
+        </h1>
+        <p class="mt-1 text-sm text-text-secondary">
+          {{ r.code }} · {{ r.buildingName }} / {{ r.floorName }}
+        </p>
+      </div>
+
+      <div class="space-y-2 text-right">
+        <span class="inline-block rounded-full px-3 py-1 text-xs font-medium"
+          [class]="r.status === 'ACTIVE'
+            ? 'bg-success-light text-success'
+            : 'bg-danger-light text-danger'">
+          {{ r.status === 'ACTIVE' ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+        </span>
+
+        @if (r.status !== r.effectiveStatus) {
+          <p class="text-xs text-warning">
+            อาคารหรือชั้นปิดใช้งาน
+          </p>
+        }
+      </div>
+    </header>
+
+    <div class="overflow-hidden rounded-panel border border-border bg-surface shadow-card">
+
+      <nav aria-label="เมนูรายละเอียดห้องประชุม"
+        class="flex overflow-x-auto border-b border-border">
+        @for (tab of tabs; track tab.value) {
+          <button type="button"
+            (click)="selectTab(tab.value)"
+            [disabled]="busy()"
+            [attr.aria-pressed]="activeTab() === tab.value"
+            class="shrink-0 border-b-2 px-5 py-4 text-sm font-medium disabled:opacity-50"
+            [class]="activeTab() === tab.value
+              ? 'border-primary text-primary'
+              : 'border-transparent text-text-secondary hover:text-primary'">
+            {{ tab.label }}
+          </button>
+        }
+      </nav>
+
+      @switch (activeTab()) {
+
+        @case ('general') {
+          <div class="space-y-6 p-4 sm:p-6">
+
+            <div class="grid gap-6 lg:grid-cols-2">
+
+              <section class="min-w-0 space-y-4">
+                <h2 class="font-semibold text-text-primary">
+                  รูปภาพห้องประชุม
+                </h2>
+
+                <div class="flex aspect-video items-center justify-center overflow-hidden rounded-card border border-border bg-background">
+
+                  @if (imageLoading()) {
+                    <p role="status" class="text-sm text-text-secondary">
+                      กำลังโหลดรูปภาพ...
+                    </p>
+                  } @else if (preview() || image(); as url) {
+                    <img [src]="url"
+                      [alt]="preview() ? 'ตัวอย่างรูปภาพห้องประชุม' : r.name"
+                      class="size-full object-contain" />
+                  } @else {
+                    <div class="space-y-2 p-6 text-center text-text-secondary">
+                      <svg class="mx-auto size-12 opacity-50"
+                        viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="1.5"
+                        aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2"/>
+                        <circle cx="8.5" cy="8.5" r="1.5"/>
+                        <path d="m21 15-5-5L5 21"/>
+                      </svg>
+                      <p class="text-sm">
+                        {{ r.hasImage ? 'ไม่สามารถแสดงรูปภาพ' : 'ยังไม่มีรูปภาพห้องประชุม' }}
+                      </p>
+                    </div>
+                  }
+
+                </div>
+
+                <p class="text-xs text-text-secondary">
+                  JPEG, PNG หรือ WebP ไม่เกิน 5 MB
+                  และขนาดภาพไม่เกิน 4096 × 4096 พิกเซล
+                </p>
+
+                <input #picker type="file" hidden
+                  accept="image/jpeg,image/png,image/webp"
+                  (change)="chooseImage(picker)" />
+
+                @if (imageError()) {
+                  <p role="alert"
+                    class="rounded-control bg-danger-light p-3 text-sm text-danger">
+                    {{ imageError() }}
+                  </p>
+                }
+
+                @if (imageSuccess()) {
+                  <p role="status"
+                    class="rounded-control bg-success-light p-3 text-sm text-success">
+                    {{ imageSuccess() }}
+                  </p>
+                }
+
+                <div class="flex flex-wrap items-center gap-3">
+
+                  @if (imageSaving()) {
+                    <p role="status" class="text-sm text-text-secondary">
+                      กำลังดำเนินการกับรูปภาพ...
+                    </p>
+                  } @else if (confirmingDelete()) {
+
+                    <p class="w-full text-sm">
+                      ต้องการลบรูปภาพห้องประชุมนี้หรือไม่?
+                    </p>
+
+                    <button type="button" (click)="removeImage()"
+                      class="rounded-control bg-danger px-4 py-2 text-sm text-white">
+                      ยืนยันการลบ
+                    </button>
+
+                    <button type="button"
+                      (click)="confirmingDelete.set(false)"
+                      class="rounded-control border border-border px-4 py-2 text-sm">
+                      ยกเลิก
+                    </button>
+
+                  } @else if (preview()) {
+
+                    <button type="button" (click)="uploadImage()"
+                      [disabled]="saving()"
+                      class="rounded-control bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">
+                      บันทึกรูปภาพ
+                    </button>
+
+                    <button type="button" (click)="cancelPreview()"
+                      class="rounded-control border border-border px-4 py-2 text-sm">
+                      ยกเลิก
+                    </button>
+
+                  } @else {
+
+                    <button type="button" (click)="picker.click()"
+                      [disabled]="imageLoading() || saving()"
+                      class="rounded-control border border-primary px-4 py-2 text-sm text-primary hover:bg-primary-light disabled:opacity-50">
+                      {{ r.hasImage ? 'เปลี่ยนรูปภาพ' : 'อัปโหลดรูปภาพ' }}
+                    </button>
+
+                    @if (r.hasImage) {
+                      <button type="button"
+                        (click)="confirmingDelete.set(true)"
+                        [disabled]="imageLoading() || saving()"
+                        class="text-sm text-danger disabled:opacity-50">
+                        ลบรูปภาพ
+                      </button>
+                    }
+
+                    @if (imageError()) {
+                      <button type="button" (click)="reload()"
+                        class="text-sm text-primary underline">
+                        โหลดข้อมูลใหม่
+                      </button>
+                    }
+
+                  }
+
+                </div>
+              </section>
+
+              <section class="space-y-4">
+                <h2 class="font-semibold text-text-primary">
+                  ข้อมูลห้องประชุม
+                </h2>
+
+                <dl class="grid gap-4 sm:grid-cols-2 text-sm">
+
+                  <div>
+                    <dt class="text-xs text-text-secondary">รหัสห้อง</dt>
+                    <dd class="mt-1 break-all rounded-control bg-background p-3">
+                      {{ r.code }}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt class="text-xs text-text-secondary">ชื่อห้อง</dt>
+                    <dd class="mt-1 break-words rounded-control bg-background p-3">
+                      {{ r.name }}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt class="text-xs text-text-secondary">อาคาร</dt>
+                    <dd class="mt-1 rounded-control bg-background p-3">
+                      {{ r.buildingName }}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt class="text-xs text-text-secondary">ชั้น</dt>
+                    <dd class="mt-1 rounded-control bg-background p-3">
+                      {{ r.floorName }}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt class="text-xs text-text-secondary">ความจุ</dt>
+                    <dd class="mt-1 rounded-control bg-background p-3">
+                      {{ r.capacity }} คน
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt class="text-xs text-text-secondary">ลำดับการแสดงผล</dt>
+                    <dd class="mt-1 rounded-control bg-background p-3">
+                      {{ r.displayOrder }}
+                    </dd>
+                  </div>
+
+                  <div class="sm:col-span-2">
+                    <dt class="text-xs text-text-secondary">รายละเอียด</dt>
+                    <dd class="mt-1 whitespace-pre-wrap break-words rounded-control bg-background p-3">
+                      {{ r.description || 'ไม่ได้ระบุรายละเอียด' }}
+                    </dd>
+                  </div>
+
+                </dl>
+
+                <a routerLink="/admin/rooms"
+                  class="inline-block text-sm text-primary hover:underline">
+                  แก้ไขข้อมูลจากหน้ารายการห้องประชุม
+                </a>
+              </section>
+
+            </div>
+
+            <section class="space-y-4 border-t border-border pt-6">
+
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 class="font-semibold">การย้ายตำแหน่งห้อง</h2>
+                  <p class="mt-1 text-xs text-text-secondary">
+                    เฉพาะห้องที่ปิดใช้งานและไม่เคยมีประวัติการจอง
+                  </p>
+                </div>
+
+                @if (!relocationOpen()) {
+                  <button type="button" (click)="openRelocation()"
+                    [disabled]="r.status !== 'INACTIVE' || saving() || imageSaving()"
+                    class="rounded-control border border-primary px-4 py-2 text-sm text-primary disabled:opacity-40">
+                    ย้ายตำแหน่ง
+                  </button>
+                }
+              </div>
+
+              @if (r.status === 'ACTIVE') {
+                <p class="rounded-control bg-warning-light p-3 text-xs text-warning">
+                  กรุณาปิดใช้งานห้องประชุมก่อนย้ายตำแหน่ง
+                </p>
+              }
+
+              @if (relocationOpen()) {
+                <form (ngSubmit)="relocate()"
+                  class="space-y-4 rounded-card border border-border bg-background p-4">
+
+                  @if (relocationError()) {
+                    <p role="alert" class="text-sm text-danger">
+                      {{ relocationError() }}
+                    </p>
+                  }
+
+                  <fieldset [disabled]="saving()" class="space-y-4">
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+
+                      <label class="block text-sm">
+                        อาคารปลายทาง *
+                        <select name="targetBuilding"
+                          [ngModel]="targetBuilding()"
+                          (ngModelChange)="changeTargetBuilding($event)"
+                          [disabled]="lookupLoading()"
+                          class="mt-1 w-full rounded-control border border-border bg-surface px-3 py-2">
+                          <option [ngValue]="null">เลือกอาคาร</option>
+                          @for (b of buildings(); track b.id) {
+                            <option [ngValue]="b.id">
+                              {{ b.name }}
+                            </option>
+                          }
+                        </select>
+                      </label>
+
+                      <label class="block text-sm">
+                        ชั้นปลายทาง *
+                        <select name="targetFloor"
+                          [ngModel]="targetFloor()"
+                          (ngModelChange)="targetFloor.set($event)"
+                          [disabled]="targetBuilding() === null || floorLoading()"
+                          class="mt-1 w-full rounded-control border border-border bg-surface px-3 py-2">
+                          <option [ngValue]="null">เลือกชั้น</option>
+                          @for (f of floors(); track f.id) {
+                            <option [ngValue]="f.id">
+                              {{ f.name }}
+                            </option>
+                          }
+                        </select>
+                      </label>
+
+                    </div>
+
+                    <label class="block text-sm">
+                      เหตุผลในการย้ายตำแหน่ง *
+                      <textarea name="reason" rows="3"
+                        [ngModel]="reason()"
+                        (ngModelChange)="reason.set($event)"
+                        class="mt-1 w-full rounded-control border border-border bg-surface px-3 py-2"></textarea>
+                      <span class="text-xs text-text-secondary">
+                        5–500 ตัวอักษร
+                      </span>
+                    </label>
+
+                    <label class="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="confirmed"
+                        [ngModel]="confirmed()"
+                        (ngModelChange)="confirmed.set($event)" />
+                      ฉันยืนยันการย้ายตำแหน่งห้องประชุมนี้
+                    </label>
+
+                  </fieldset>
+
+                  <div class="flex flex-wrap justify-end gap-2">
+
+                    <button type="button" (click)="closeRelocation()"
+                      [disabled]="saving()"
+                      class="rounded-control border border-border px-4 py-2 text-sm">
+                      ยกเลิก
+                    </button>
+
+                    <button type="submit"
+                      [disabled]="saving() || imageSaving() || lookupLoading() || floorLoading()"
+                      class="rounded-control bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">
+                      {{ saving() ? 'กำลังย้ายตำแหน่ง...' : 'ยืนยันการย้าย' }}
+                    </button>
+
+                  </div>
+                </form>
+              }
+
+            </section>
+
+          </div>
+        }
+
+        @case ('equipment') {
+          <app-room-equipment [roomId]="r.id" />
+        }
+
+        @case ('hours') {
+          <app-operating-hours-panel [roomId]="r.id" />
+        }
+
+        @case ('maintenance') {
+          <app-room-maintenance [roomId]="r.id" />
+        }
+
+      }
+
+    </div>
+  }
+
+</section>

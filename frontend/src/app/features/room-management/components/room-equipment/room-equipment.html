@@ -1,0 +1,138 @@
+<section class="space-y-5 p-4 sm:p-6">
+
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="font-semibold">อุปกรณ์ประจำห้องประชุม</h2>
+      <p class="mt-1 text-xs text-text-secondary">
+        กำหนดชนิดและจำนวนอุปกรณ์ที่มีอยู่ภายในห้อง
+      </p>
+    </div>
+    <a routerLink="/admin/equipment" class="text-sm text-primary hover:underline">
+      จัดการอุปกรณ์ส่วนกลาง →
+    </a>
+  </header>
+
+  @if (success()) {
+    <p role="status" class="rounded-control bg-success-light p-3 text-sm text-success">
+      {{ success() }}
+    </p>
+  }
+
+  @if (error()) {
+    <div role="alert" class="rounded-control bg-danger-light p-3 text-sm text-danger">
+      {{ error() }}
+      <button type="button" (click)="load()" [disabled]="saving()"
+        class="ml-2 underline">โหลดใหม่</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <p role="status" class="p-6 text-center text-sm text-text-secondary">
+      กำลังโหลดอุปกรณ์...
+    </p>
+  } @else {
+
+    <form (ngSubmit)="save()"
+      class="space-y-3 rounded-card border border-border bg-background p-4">
+
+      <h3 class="text-sm font-semibold">
+        {{ editing() === null ? 'เพิ่มอุปกรณ์ให้ห้อง' : 'แก้ไขจำนวนอุปกรณ์' }}
+      </h3>
+
+      <fieldset [disabled]="saving() || removing() !== null"
+        class="grid gap-3 sm:grid-cols-3">
+
+        <label class="block text-sm sm:col-span-2">
+          อุปกรณ์
+          <select name="equipment"
+            [disabled]="editing() !== null"
+            [ngModel]="selected()" (ngModelChange)="selected.set($event)"
+            class="mt-1 w-full rounded-control border border-border bg-surface p-2">
+            <option [ngValue]="null">เลือกอุปกรณ์</option>
+            @for (item of available(); track item.id) {
+              <option [ngValue]="item.id">{{ item.code }} — {{ item.name }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="block text-sm">
+          จำนวน
+          <input type="number" name="quantity" min="1" step="1"
+            [ngModel]="quantity()" (ngModelChange)="quantity.set($event)"
+            class="mt-1 w-full rounded-control border border-border bg-surface p-2">
+        </label>
+      </fieldset>
+
+      <div class="flex flex-wrap justify-end gap-3">
+        @if (editing() !== null) {
+          <button type="button" (click)="cancel()" [disabled]="saving()"
+            class="text-sm">ยกเลิก</button>
+        }
+
+        <button type="submit"
+          [disabled]="saving() || selected() === null || removing() !== null"
+          class="rounded-control bg-primary px-4 py-2 text-sm text-white disabled:opacity-50">
+          {{ saving() ? 'กำลังบันทึก...' : 'บันทึกอุปกรณ์' }}
+        </button>
+      </div>
+    </form>
+
+    @if (!items().length) {
+      <p class="p-6 text-center text-sm text-text-secondary">
+        ยังไม่มีอุปกรณ์ประจำห้องประชุม
+      </p>
+    } @else {
+      <div class="divide-y divide-border rounded-card border border-border">
+        @for (item of items(); track item.equipmentId) {
+          <div class="flex flex-wrap items-center justify-between gap-4 p-4">
+
+            <div class="min-w-0">
+              <p class="text-xs text-text-secondary">{{ item.code }}</p>
+              <p class="break-words text-sm font-semibold">{{ item.name }}</p>
+              <p class="mt-1 text-xs text-text-secondary">จำนวน {{ item.quantity }}</p>
+
+              @if (item.status === 'INACTIVE') {
+                <p class="mt-1 text-xs text-warning">
+                  อุปกรณ์ถูกปิดใช้งานจากส่วนกลาง
+                </p>
+              }
+            </div>
+
+            <div class="flex gap-4 text-sm">
+              <button type="button" (click)="edit(item)"
+                [disabled]="saving() || item.status === 'INACTIVE'"
+                class="text-primary disabled:opacity-40">
+                แก้ไขจำนวน
+              </button>
+
+              <button type="button"
+                (click)="cancel(); removing.set(item)"
+                [disabled]="saving()"
+                class="text-danger disabled:opacity-40">
+                นำออก
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    @if (removing(); as item) {
+      <div class="space-y-3 rounded-card border border-danger bg-danger-light p-4">
+        <p class="text-sm">
+          ยืนยันนำ {{ item.name }} ออกจากห้องประชุมนี้หรือไม่?
+        </p>
+        <p class="text-xs text-text-secondary">
+          ข้อมูลอุปกรณ์ส่วนกลางจะไม่ถูกลบ
+        </p>
+        <div class="flex justify-end gap-3">
+          <button type="button" (click)="cancel()" [disabled]="saving()">ยกเลิก</button>
+          <button type="button" (click)="remove()" [disabled]="saving()"
+            class="rounded-control bg-danger px-4 py-2 text-sm text-white disabled:opacity-50">
+            ยืนยันนำออก
+          </button>
+        </div>
+      </div>
+    }
+  }
+</section>

@@ -1,0 +1,167 @@
+<section class="space-y-5 p-4 sm:p-6">
+
+  <header>
+    <h2 class="font-semibold">
+      {{ roomId() === null ? 'เวลาให้บริการส่วนกลาง' : 'เวลาให้บริการเฉพาะห้อง' }}
+    </h2>
+    <p class="mt-1 text-xs text-text-secondary">
+      กำหนดเวลาเป็นช่วงละ 30 นาที ตามเวลาประเทศไทย (UTC+7)
+    </p>
+  </header>
+
+  @if (roomId() !== null) {
+    <p class="rounded-control bg-primary-light p-3 text-xs text-primary">
+      หากไม่ได้กำหนดเวลาเฉพาะห้อง ระบบจะใช้เวลาส่วนกลาง
+      หากไม่ได้กำหนดทั้งสองส่วน จะถือว่าปิดบริการ
+    </p>
+  }
+
+  @if (success()) {
+    <p role="status" class="rounded-control bg-success-light p-3 text-sm text-success">
+      {{ success() }}
+    </p>
+  }
+
+  @if (error()) {
+    <div role="alert" class="rounded-control bg-danger-light p-3 text-sm text-danger">
+      {{ error() }}
+      <button type="button" (click)="load()" [disabled]="saving()"
+        class="ml-2 underline">โหลดข้อมูลใหม่</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <p role="status" class="p-8 text-center text-sm text-text-secondary">
+      กำลังโหลดเวลาให้บริการ...
+    </p>
+  } @else {
+
+    <div class="divide-y divide-border rounded-card border border-border">
+
+      @for (day of weekdays; track day.value) {
+        @let row = getDay(day.value);
+
+        <div class="space-y-3 p-4">
+
+          <div class="grid items-center gap-3 sm:grid-cols-4">
+
+            <div>
+              <p class="text-sm font-semibold">{{ day.label }}</p>
+              <p class="mt-1 text-xs text-text-secondary">
+                {{ sourceLabel(row) }}
+              </p>
+            </div>
+
+            <div class="text-sm">
+              @if (!row || row.closed) {
+                <span class="text-text-secondary">—</span>
+              } @else {
+                {{ row.openTime?.slice(0, 5) }} – {{ row.closeTime?.slice(0, 5) }}
+              }
+            </div>
+
+            <div>
+              <span class="rounded-full px-3 py-1 text-xs"
+                [class]="row && !row.closed
+                  ? 'bg-success-light text-success'
+                  : 'bg-background text-text-secondary'">
+                {{ row && !row.closed ? 'เปิดบริการ' : 'ปิดบริการ' }}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap gap-3 text-sm sm:justify-end">
+              <button type="button" (click)="edit(day.value)"
+                [disabled]="saving()"
+                class="text-primary disabled:opacity-40">
+                แก้ไข
+              </button>
+
+              @if (roomId() !== null && row?.source === 'ROOM_OVERRIDE') {
+                <button type="button"
+                  (click)="cancel(); resetting.set(day.value)"
+                  [disabled]="saving()"
+                  class="text-text-secondary hover:text-primary disabled:opacity-40">
+                  Reset
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (editing() === day.value) {
+            <form (ngSubmit)="save()"
+              class="space-y-4 rounded-control border border-border bg-background p-4">
+
+              <fieldset [disabled]="saving()" class="space-y-3">
+
+                <label class="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="closed"
+                    [ngModel]="closed()" (ngModelChange)="closed.set($event)">
+                  ปิดบริการในวันนี้
+                </label>
+
+                @if (!closed()) {
+                  <div class="grid gap-3 sm:grid-cols-2">
+
+                    <label class="block text-sm">
+                      เวลาเปิด
+                      <select name="openTime"
+                        [ngModel]="openTime()" (ngModelChange)="openTime.set($event)"
+                        class="mt-1 w-full rounded-control border border-border bg-surface p-2">
+                        <option value="">เลือกเวลาเปิด</option>
+                        @for (slot of slots; track slot) {
+                          <option [value]="slot">{{ slot }}</option>
+                        }
+                      </select>
+                    </label>
+
+                    <label class="block text-sm">
+                      เวลาปิด
+                      <select name="closeTime"
+                        [ngModel]="closeTime()" (ngModelChange)="closeTime.set($event)"
+                        class="mt-1 w-full rounded-control border border-border bg-surface p-2">
+                        <option value="">เลือกเวลาปิด</option>
+                        @for (slot of slots; track slot) {
+                          <option [value]="slot">{{ slot }}</option>
+                        }
+                      </select>
+                    </label>
+
+                  </div>
+                }
+
+              </fieldset>
+
+              <div class="flex justify-end gap-3 text-sm">
+                <button type="button" (click)="cancel()" [disabled]="saving()">
+                  ยกเลิก
+                </button>
+                <button type="submit" [disabled]="saving()"
+                  class="rounded-control bg-primary px-4 py-2 text-white disabled:opacity-50">
+                  {{ saving() ? 'กำลังบันทึก...' : 'บันทึก' }}
+                </button>
+              </div>
+            </form>
+          }
+
+          @if (resetting() === day.value) {
+            <div class="space-y-3 rounded-control bg-warning-light p-4">
+              <p class="text-sm">
+                ยืนยันยกเลิกเวลาเฉพาะห้องและกลับไปใช้เวลาส่วนกลางหรือไม่?
+              </p>
+              <div class="flex justify-end gap-3 text-sm">
+                <button type="button" (click)="cancel()" [disabled]="saving()">
+                  ยกเลิก
+                </button>
+                <button type="button" (click)="reset(day.value)" [disabled]="saving()"
+                  class="rounded-control bg-primary px-4 py-2 text-white disabled:opacity-50">
+                  ยืนยัน Reset
+                </button>
+              </div>
+            </div>
+          }
+
+        </div>
+      }
+    </div>
+  }
+</section>

@@ -146,6 +146,42 @@ export const routes: Routes = [
           import('./features/location-management/pages/building-detail/building-detail')
             .then(m => m.BuildingDetail),
       },
+      {
+        path: 'admin/rooms',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'จัดการห้องประชุม | BookedMR',
+        loadComponent: () =>
+          import('./features/room-management/pages/room-list/room-list')
+            .then(m => m.RoomList),
+      },
+      {
+        path: 'admin/rooms/:id',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'รายละเอียดห้องประชุม | BookedMR',
+        loadComponent: () =>
+          import('./features/room-management/pages/room-detail/room-detail')
+            .then(m => m.RoomDetail),
+      },
+      {
+        path: 'admin/equipment',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'จัดการอุปกรณ์ | BookedMR',
+        loadComponent: () =>
+          import('./features/room-management/pages/equipment-list/equipment-list')
+            .then(m => m.EquipmentList),
+      },
+      {
+        path: 'admin/operating-hours',
+        canActivate: [adminGuard],
+        runGuardsAndResolvers: 'always',
+        title: 'เวลาเปิด–ปิดบริการ | BookedMR',
+        loadComponent: () =>
+          import('./features/room-management/pages/operating-hours/operating-hours')
+            .then(m => m.OperatingHoursPage),
+      },
     ],
   },
 

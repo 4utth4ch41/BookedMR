@@ -73,6 +73,10 @@ export class MainLayout {
           label: 'จัดการอาคารและชั้น',
           path: '/admin/buildings',
         },
+        {
+          label: 'จัดการห้องประชุม',
+          path: '/admin/rooms',
+        },
       );
     }
 

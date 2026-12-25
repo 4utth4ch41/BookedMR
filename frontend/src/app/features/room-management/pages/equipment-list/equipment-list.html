@@ -1,0 +1,234 @@
+<section class="mx-auto max-w-7xl space-y-6">
+
+  <a routerLink="/admin/rooms" class="text-sm text-primary">
+    ← กลับไปจัดการห้องประชุม
+  </a>
+
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold">จัดการอุปกรณ์</h1>
+      <p class="mt-1 text-sm text-text-secondary">
+        จัดการรายการอุปกรณ์ส่วนกลางสำหรับห้องประชุม
+      </p>
+    </div>
+    <button type="button" (click)="openForm()"
+      [disabled]="saving()"
+      class="rounded-control bg-primary px-4 py-2 text-sm text-white">
+      + เพิ่มอุปกรณ์
+    </button>
+  </header>
+
+  @if (success()) {
+    <p role="status" class="rounded-card bg-success-light p-3 text-sm text-success">
+      {{ success() }}
+    </p>
+  }
+
+  <div class="grid gap-3 rounded-panel border border-border bg-surface p-4 sm:grid-cols-2">
+    <input type="search" aria-label="ค้นหาอุปกรณ์"
+      placeholder="ค้นหารหัสหรือชื่ออุปกรณ์"
+      [ngModel]="search()" (ngModelChange)="onSearch($event)"
+      class="rounded-control border border-border px-3 py-2 text-sm">
+
+    <select aria-label="กรองสถานะ"
+      [ngModel]="status()"
+      (ngModelChange)="status.set($event); load(true)"
+      class="rounded-control border border-border px-3 py-2 text-sm">
+      <option value="">ทุกสถานะ</option>
+      <option value="ACTIVE">เปิดใช้งาน</option>
+      <option value="INACTIVE">ปิดใช้งาน</option>
+    </select>
+  </div>
+
+  <div class="overflow-hidden rounded-panel border border-border bg-surface shadow-card">
+
+    @if (loading()) {
+      <p role="status" class="p-8 text-center text-sm">กำลังโหลดข้อมูล...</p>
+    } @else if (error()) {
+      <div role="alert" class="space-y-3 p-8 text-center">
+        <p class="text-sm text-danger">{{ error() }}</p>
+        <button type="button" (click)="load()" class="text-primary">โหลดใหม่</button>
+      </div>
+    } @else if (!items().length) {
+      <p class="p-8 text-center text-sm text-text-secondary">ไม่พบอุปกรณ์</p>
+    } @else {
+
+      <div class="hidden overflow-x-auto md:block">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-background text-xs text-text-secondary">
+            <tr>
+              <th class="p-4">รหัส / ชื่ออุปกรณ์</th>
+              <th class="p-4">จำนวนห้องที่ใช้อุปกรณ์</th>
+              <th class="p-4">สถานะ</th>
+              <th class="p-4 text-right">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            @for (item of items(); track item.id) {
+              <tr>
+                <td class="p-4">
+                  <p class="text-xs text-text-secondary">{{ item.code }}</p>
+                  <p class="font-medium">{{ item.name }}</p>
+                </td>
+                <td class="p-4">{{ item.assignedRoomCount }} ห้อง</td>
+                <td class="p-4">
+                  <span class="rounded-full px-3 py-1 text-xs"
+                    [class]="item.status === 'ACTIVE'
+                      ? 'bg-success-light text-success'
+                      : 'bg-danger-light text-danger'">
+                    {{ item.status === 'ACTIVE' ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+                  </span>
+                </td>
+                <td class="p-4">
+                  <div class="flex justify-end gap-4">
+                    <button type="button" (click)="openForm(item)" class="text-primary">แก้ไข</button>
+                    <button type="button" (click)="openStatus(item)"
+                      [class]="item.status === 'ACTIVE' ? 'text-danger' : 'text-success'">
+                      {{ item.status === 'ACTIVE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="divide-y divide-border md:hidden">
+        @for (item of items(); track item.id) {
+          <div class="space-y-3 p-4 text-sm">
+            <p class="text-xs text-text-secondary">{{ item.code }}</p>
+            <p class="font-semibold">{{ item.name }}</p>
+            <p>ใช้งานใน {{ item.assignedRoomCount }} ห้อง</p>
+            <p [class]="item.status === 'ACTIVE' ? 'text-success' : 'text-danger'">
+              {{ item.status === 'ACTIVE' ? 'เปิดใช้งาน' : 'ปิดใช้งาน' }}
+            </p>
+            <div class="flex gap-4">
+              <button type="button" (click)="openForm(item)" class="text-primary">แก้ไข</button>
+              <button type="button" (click)="openStatus(item)">
+                {{ item.status === 'ACTIVE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4 text-sm">
+      <span>ทั้งหมด {{ total() }} รายการ</span>
+      <div class="flex flex-wrap items-center gap-3">
+        <select aria-label="จำนวนรายการต่อหน้า"
+          [ngModel]="size()" (ngModelChange)="size.set($event); load(true)"
+          class="rounded-control border border-border p-2">
+          @for (s of sizes; track s) {
+            <option [ngValue]="s">{{ s }} / หน้า</option>
+          }
+        </select>
+        <button type="button" (click)="changePage(page() - 1)"
+          [disabled]="loading() || page() === 0"
+          class="disabled:opacity-40">ก่อนหน้า</button>
+        <span>{{ pages() ? page() + 1 : 0 }} / {{ pages() }}</span>
+        <button type="button" (click)="changePage(page() + 1)"
+          [disabled]="loading() || page() + 1 >= pages()"
+          class="disabled:opacity-40">ถัดไป</button>
+      </div>
+    </footer>
+  </div>
+
+  @if (formOpen()) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog" aria-modal="true" aria-labelledby="equipment-form-title">
+      <form (ngSubmit)="save()"
+        class="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-panel bg-surface p-6">
+
+        <h2 id="equipment-form-title" class="text-lg font-bold">
+          {{ editingId() === null ? 'เพิ่มอุปกรณ์' : 'แก้ไขอุปกรณ์' }}
+        </h2>
+
+        @if (formError()) {
+          <p role="alert" class="text-sm text-danger">{{ formError() }}</p>
+        }
+
+        <fieldset [disabled]="saving()" class="space-y-4">
+          <label class="block text-sm">
+            รหัสอุปกรณ์ *
+            <input name="code" required maxlength="50"
+              [ngModel]="code()" (ngModelChange)="code.set($event)"
+              class="mt-1 w-full rounded-control border border-border p-2">
+          </label>
+
+          <label class="block text-sm">
+            ชื่ออุปกรณ์ *
+            <input name="name" required maxlength="150"
+              [ngModel]="name()" (ngModelChange)="name.set($event)"
+              class="mt-1 w-full rounded-control border border-border p-2">
+          </label>
+
+          <label class="block text-sm">
+            รายละเอียด
+            <textarea name="description" rows="3"
+              [ngModel]="description()" (ngModelChange)="description.set($event)"
+              class="mt-1 w-full rounded-control border border-border p-2"></textarea>
+          </label>
+        </fieldset>
+
+        <div class="flex justify-end gap-3">
+          <button type="button" (click)="closeForm()" [disabled]="saving()">ยกเลิก</button>
+          <button type="submit" [disabled]="saving()"
+            class="rounded-control bg-primary px-4 py-2 text-white disabled:opacity-50">
+            {{ saving() ? 'กำลังบันทึก...' : 'บันทึก' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+
+  @if (statusTarget(); as item) {
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog" aria-modal="true" aria-labelledby="equipment-status-title">
+      <form (ngSubmit)="saveStatus()"
+        class="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-panel bg-surface p-6">
+
+        <h2 id="equipment-status-title" class="text-lg font-bold">
+          ยืนยัน{{ item.status === 'ACTIVE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}อุปกรณ์
+        </h2>
+
+        <p class="text-sm">{{ item.code }} — {{ item.name }}</p>
+
+        @if (item.status === 'ACTIVE') {
+          <p class="rounded-control bg-warning-light p-3 text-xs text-warning">
+            อุปกรณ์จะไม่แสดงเป็นตัวเลือกสำหรับพนักงาน
+            แต่ข้อมูลการกำหนดอุปกรณ์เดิมจะยังคงอยู่
+          </p>
+        }
+
+        @if (formError()) {
+          <p role="alert" class="text-sm text-danger">{{ formError() }}</p>
+        }
+
+        <fieldset [disabled]="saving()" class="space-y-3">
+          <label class="block text-sm">
+            เหตุผล (5–500 ตัวอักษร)
+            <textarea name="reason" rows="3"
+              [ngModel]="reason()" (ngModelChange)="reason.set($event)"
+              class="mt-1 w-full rounded-control border border-border p-2"></textarea>
+          </label>
+
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="confirmed"
+              [ngModel]="confirmed()" (ngModelChange)="confirmed.set($event)">
+            ยืนยันการเปลี่ยนสถานะ
+          </label>
+        </fieldset>
+
+        <div class="flex justify-end gap-3">
+          <button type="button" (click)="closeStatus()" [disabled]="saving()">ยกเลิก</button>
+          <button type="submit" [disabled]="saving()"
+            class="rounded-control bg-primary px-4 py-2 text-white disabled:opacity-50">
+            ยืนยัน
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+</section>
