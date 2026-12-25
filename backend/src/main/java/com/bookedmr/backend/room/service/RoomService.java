@@ -466,7 +466,7 @@ public class RoomService {
         return floor;
     }
 
-    private MeetingRoom lockRoom(Long id) {
+    MeetingRoom lockRoom(Long id) {
         RoomLocation location = readLocation(id);
 
         buildings.findLockedById(location.buildingId())

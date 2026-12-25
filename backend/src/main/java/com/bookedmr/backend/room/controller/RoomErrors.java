@@ -22,7 +22,9 @@ import lombok.extern.slf4j.Slf4j;
 @RestControllerAdvice(assignableTypes = {
         AdminRoomController.class,
         AdminEquipmentController.class,
-        AdminRoomEquipmentController.class
+        AdminRoomEquipmentController.class,
+        AdminRoomImageController.class,
+        RoomImageController.class
 })
 public class RoomErrors {
 
