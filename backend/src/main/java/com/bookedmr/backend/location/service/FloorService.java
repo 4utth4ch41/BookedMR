@@ -60,7 +60,7 @@ public class FloorService {
         if (request == null) {
             throw LocationFailure.of(ApiStatus.INVALID_INPUT, "INVALID_INPUT");
         }
-        Building building = buildings.findById(buildingId)
+        Building building = buildings.findLockedById(buildingId)
                 .orElseThrow(() -> LocationFailure.of(ApiStatus.NOT_FOUND, "NOT_FOUND"));
 
         String code = normalizeCode(request.code());
@@ -87,6 +87,10 @@ public class FloorService {
         if (request == null) {
             throw LocationFailure.of(ApiStatus.INVALID_INPUT, "INVALID_INPUT");
         }
+        // Lock อาคารก่อนชั้น เพื่อรักษาลำดับเดียวกับ M04
+        floors.lockParentBuildingShare(id)
+                .orElseThrow(() -> LocationFailure.of(ApiStatus.NOT_FOUND, "NOT_FOUND"));
+
         Floor floor = floors.findLockedById(id)
                 .orElseThrow(() -> LocationFailure.of(ApiStatus.NOT_FOUND, "NOT_FOUND"));
 

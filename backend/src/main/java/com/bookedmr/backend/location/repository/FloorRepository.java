@@ -17,7 +17,7 @@ import jakarta.persistence.LockModeType;
 public interface FloorRepository extends JpaRepository<Floor, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT f FROM Floor f JOIN FETCH f.building WHERE f.id = :id")
+    @Query("SELECT f FROM Floor f WHERE f.id = :id")
     Optional<Floor> findLockedById(@Param("id") Long id);
 
     @Query("""
@@ -55,7 +55,7 @@ public interface FloorRepository extends JpaRepository<Floor, Long> {
             @Param("status") LocationStatus status
     );
 
-    // Lock order contract: buildings -> floors -> meeting_rooms -> users -> bookings.
+    // Lock order: users -> schedule gate (when required) -> buildings -> floors -> rooms -> equipment -> bookings.
     @Query(value = "SELECT id FROM buildings WHERE id = (SELECT building_id FROM floors WHERE id = :floorId) FOR SHARE",
             nativeQuery = true)
     Optional<Long> lockParentBuildingShare(@Param("floorId") Long floorId);

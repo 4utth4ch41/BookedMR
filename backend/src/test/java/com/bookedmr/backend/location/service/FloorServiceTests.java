@@ -69,7 +69,7 @@ class FloorServiceTests {
     @Test
     void createNormalizesCodeAndComputesEffectiveStatus() {
         Building inactiveBuilding = building(1L, LocationStatus.INACTIVE);
-        when(buildings.findById(1L)).thenReturn(Optional.of(inactiveBuilding));
+        when(buildings.findLockedById(1L)).thenReturn(Optional.of(inactiveBuilding));
         when(floors.existsByBuildingIdAndCodeIgnoreCase(1L, "FL-01")).thenReturn(false);
         when(floors.saveAndFlush(any(Floor.class))).thenAnswer(inv -> {
             Floor f = inv.getArgument(0);
@@ -94,7 +94,7 @@ class FloorServiceTests {
 
     @Test
     void createRejectsDuplicateCodeWithinSameBuilding() {
-        when(buildings.findById(1L)).thenReturn(Optional.of(building(1L, LocationStatus.ACTIVE)));
+        when(buildings.findLockedById(1L)).thenReturn(Optional.of(building(1L, LocationStatus.ACTIVE)));
         when(floors.existsByBuildingIdAndCodeIgnoreCase(1L, "FL-01")).thenReturn(true);
 
         LocationFailure failure = assertThrows(LocationFailure.class, () -> service.create(

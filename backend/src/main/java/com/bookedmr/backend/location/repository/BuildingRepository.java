@@ -46,7 +46,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
     @Query(value = "SELECT COUNT(*) FROM floors WHERE building_id = :buildingId", nativeQuery = true)
     long countFloors(@Param("buildingId") Long buildingId);
 
-    // Lock order contract: buildings -> floors -> meeting_rooms -> users -> bookings.
+    // Lock order: users -> schedule gate (when required) -> buildings -> floors -> rooms -> equipment -> bookings.
     @Query(value = "SELECT id FROM floors WHERE building_id = :buildingId ORDER BY id FOR UPDATE", nativeQuery = true)
     List<Long> lockFloorIds(@Param("buildingId") Long buildingId);
 
@@ -54,7 +54,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
             SELECT r.id FROM meeting_rooms r
             JOIN floors f ON f.id = r.floor_id
             WHERE f.building_id = :buildingId
-            ORDER BY r.id FOR UPDATE
+            ORDER BY r.id FOR UPDATE OF r
             """, nativeQuery = true)
     List<Long> lockRoomIds(@Param("buildingId") Long buildingId);
 

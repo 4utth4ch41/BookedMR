@@ -39,7 +39,7 @@ class BootstrapSchemaIT {
             var jdbc = new JdbcTemplate(db);
             int version = jdbc.queryForObject(
                     "select max(version::int) from public.flyway_schema_history where success", Integer.class);
-            assertTrue(version >= 7 && version <= 11);
+            assertTrue(version >= 7 && version <= 12);
             verifySchema(jdbc, version);
             if (version == 7) {
                 seed.beforeMigration(db);
@@ -47,18 +47,18 @@ class BootstrapSchemaIT {
                 seed.verify(jdbc);
             }
             Flyway flyway = Flyway.configure().dataSource(db).defaultSchema("public")
-                    .locations("classpath:db/migration", "filesystem:dev-seed").target("11")
+                    .locations("classpath:db/migration", "filesystem:dev-seed").target("12")
                     .baselineOnMigrate(false).validateOnMigrate(true).cleanDisabled(true).load();
             assertSame(db, flyway.getConfiguration().getDataSource());
             try {
-                assertEquals(11 - version, flyway.migrate().migrationsExecuted);
+                assertEquals(12 - version, flyway.migrate().migrationsExecuted);
                 flyway.validate();
                 assertEquals(0, flyway.migrate().migrationsExecuted);
             } catch (RuntimeException failure) {
                 fail("Guarded seed migration failed. No automatic repair attempted.");
             }
 
-            verifySchema(jdbc, 11);
+            verifySchema(jdbc, 12);
             assertEquals(1, jdbc.queryForObject(
                     "select count(*) from public.users where role='ADMIN' and username='admin'", Integer.class));
             seed.verify(jdbc);
@@ -75,7 +75,7 @@ class BootstrapSchemaIT {
         factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "validate"));
         factory.afterPropertiesSet();
         try {
-            assertEquals(9, factory.getObject().getMetamodel().getEntities().size());
+            assertEquals(10, factory.getObject().getMetamodel().getEntities().size());
         } finally {
             factory.destroy();
         }
@@ -91,7 +91,13 @@ class BootstrapSchemaIT {
 
         StringBuilder ddl = new StringBuilder();
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-            String pattern = version >= 11 ? "V(?:[1-79]|11)__.*sql" : version >= 9 ? "V[1-79]__.*sql" : "V[1-7]__.*sql";
+            String pattern = switch (version) {
+                case 12 -> "V(?:[1-79]|1[0-2])__.*sql";
+                case 11 -> "V(?:[1-79]|1[01])__.*sql";
+                case 10 -> "V(?:[1-79]|10)__.*sql";
+                case 9 -> "V[1-79]__.*sql";
+                default -> "V[1-7]__.*sql";
+            };
             for (Path file : files.filter(p -> p.getFileName().toString().matches(pattern)).toList()) {
                 ddl.append(Files.readString(file)).append('\n');
             }
@@ -109,8 +115,8 @@ class BootstrapSchemaIT {
                 """, Integer.class));
         var constraints = names(ddl, "(?:ADD )?CONSTRAINT");
         var indexes = names(ddl, "CREATE (?:UNIQUE )?INDEX");
-        assertEquals(version >= 9 ? 64 : 63, constraints.size());
-        assertEquals(version >= 11 ? 28 : version >= 9 ? 26 : 25, indexes.size());
+        assertEquals(version >= 12 ? 70 : version >= 9 ? 64 : 63, constraints.size());
+        assertEquals(version >= 12 ? 30 : version >= 11 ? 28 : version >= 9 ? 26 : 25, indexes.size());
         assertTrue(jdbc.queryForList("""
                 select conname from pg_constraint where connamespace='public'::regnamespace and convalidated
                 """, String.class).containsAll(constraints));

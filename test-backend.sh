@@ -25,4 +25,8 @@ export BOOKEDMR_SECURITY_PASSWORD_BLOCKLIST="$SECURITY/password-blocklist.txt"
 echo "Running Backend Tests..."
 echo "Database: bookedmr_test_db"
 
-exec ./mvnw clean test -Dtest='*Test,*Tests,*TestCase,*IT'
+TEST_PATTERN="${1:-*Test,*Tests,*TestCase,*IT}"
+
+echo "Test selection: $TEST_PATTERN"
+
+exec ./mvnw clean test "-Dtest=$TEST_PATTERN"
