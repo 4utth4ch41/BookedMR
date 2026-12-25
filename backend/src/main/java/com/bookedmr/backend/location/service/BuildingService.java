@@ -39,7 +39,6 @@ public class BuildingService {
     private final AuditLogRepository audits;
     private final Clock clock;
 
-    @Transactional(readOnly = true)
     public List<BuildingResponse> list(Long actor, UUID sid, String query, LocationStatus status) {
         admins.lock(actor, sid, null, "BUILDING_LIST");
         String pattern = normalizeSearch(query);
@@ -48,7 +47,6 @@ public class BuildingService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
     public BuildingResponse detail(Long actor, UUID sid, Long id) {
         admins.lock(actor, sid, null, "BUILDING_DETAIL");
         Building building = buildings.findById(id)

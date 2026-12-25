@@ -44,7 +44,6 @@ public class FloorService {
     private final AuditLogRepository audits;
     private final Clock clock;
 
-    @Transactional(readOnly = true)
     public List<FloorResponse> list(Long actor, UUID sid, Long buildingId, String query, LocationStatus status) {
         admins.lock(actor, sid, null, "FLOOR_LIST");
         if (!buildings.existsById(buildingId)) {

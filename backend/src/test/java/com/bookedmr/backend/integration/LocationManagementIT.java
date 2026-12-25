@@ -69,6 +69,9 @@ class LocationManagementIT {
     @BeforeEach
     void setUp() throws Exception {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            return;
+        }
         adminId = jdbc.queryForObject("""
                 select id from public.users
                 where role = 'ADMIN' and status = 'ACTIVE'
@@ -298,5 +301,36 @@ class LocationManagementIT {
                 "SELECT COUNT(*) FROM audit_logs WHERE module = 'M03' AND entity_id = ?",
                 Integer.class, String.valueOf(idB));
         assertTrue(auditCount != null && auditCount >= 3);
+    }
+
+    @Test
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void readEndpointsSucceedWithoutEnclosingWriteTransaction() throws Exception {
+        // Use the pre-existing test admin session without an enclosing writable test transaction,
+        // matching production HTTP boundaries where @Transactional(readOnly = true) would fail
+        // on SELECT ... FOR NO KEY UPDATE inside AdminAccess.lock().
+        Long seededAdminId = jdbc.queryForObject(
+                "select id from public.users where role = 'ADMIN' and status = 'ACTIVE' order by id limit 1",
+                Long.class);
+        var session = sessions.save(new AuthSession(seededAdminId, Instant.now()));
+        try {
+            String bearer = tokens.issue(session).getTokenValue();
+            var listBld = mvc.perform(get("/api/admin/buildings").secure(true)
+                            .header("Authorization", "Bearer " + bearer))
+                    .andReturn().getResponse();
+            assertEquals(200, listBld.getStatus());
+
+            var notFoundDetail = mvc.perform(get("/api/admin/buildings/999999999").secure(true)
+                            .header("Authorization", "Bearer " + bearer))
+                    .andReturn().getResponse();
+            assertEquals(404, notFoundDetail.getStatus());
+
+            var notFoundFloors = mvc.perform(get("/api/admin/buildings/999999999/floors").secure(true)
+                            .header("Authorization", "Bearer " + bearer))
+                    .andReturn().getResponse();
+            assertEquals(404, notFoundFloors.getStatus());
+        } finally {
+            jdbc.update("delete from public.auth_sessions where id = ?", session.getId());
+        }
     }
 }
